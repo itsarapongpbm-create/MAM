@@ -1,0 +1,137 @@
+# ==============================================================================
+# Giftory TH + MAM Omnichannel Production Stack (Single Cloud VPS)
+# Services:
+#   - caddy          : Automatic HTTPS SSL Reverse Proxy (Web + MAM API + Webhooks)
+#   - giftoryth-web  : Next.js Storefront & CMS (port 8080 internal)
+#   - mam-api        : MAM ERP / Inventory / Omnichannel Hub (port 3000 internal)
+#   - postgres-mam   : PostgreSQL 16 for MAM ERP & Omnichannel Orders
+#   - postgres-web   : PostgreSQL 16 for giftoryth Storefront CMS
+#   - minio          : S3-Compatible Object Storage (Products, Documents, Slips)
+# ==============================================================================
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: omnichannel-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - mam-api
+      - giftoryth-web
+
+  postgres-mam:
+    image: postgres:16-alpine
+    container_name: omnichannel-postgres-mam
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${MAM_POSTGRES_DB:-giftory_db}
+      POSTGRES_USER: ${MAM_POSTGRES_USER:-giftory_user}
+      POSTGRES_PASSWORD: ${MAM_POSTGRES_PASSWORD:?Set MAM_POSTGRES_PASSWORD}
+    volumes:
+      - mam_pg_data:/var/lib/postgresql/data
+      - ../scripts/schema.postgres.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${MAM_POSTGRES_USER:-giftory_user} -d ${MAM_POSTGRES_DB:-giftory_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-web:
+    image: postgres:16-alpine
+    container_name: omnichannel-postgres-web
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${WEB_POSTGRES_DB:-giftoryth}
+      POSTGRES_USER: ${WEB_POSTGRES_USER:-giftoryth}
+      POSTGRES_PASSWORD: ${WEB_POSTGRES_PASSWORD:?Set WEB_POSTGRES_PASSWORD}
+    volumes:
+      - web_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${WEB_POSTGRES_USER:-giftoryth} -d ${WEB_POSTGRES_DB:-giftoryth}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: ghcr.io/coollabsio/minio:latest
+    container_name: omnichannel-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+
+  mam-api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: omnichannel-mam-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${MAM_POSTGRES_USER:-giftory_user}:${MAM_POSTGRES_PASSWORD}@postgres-mam:5432/${MAM_POSTGRES_DB:-giftory_db}
+      S3_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET_PRODUCTS: ${MINIO_BUCKET_PRODUCTS:-giftory-products}
+      MINIO_BUCKET_DOCUMENTS: ${MINIO_BUCKET_DOCUMENTS:-giftory-documents}
+      MINIO_BUCKET_SLIPS: ${MINIO_BUCKET_SLIPS:-giftory-slips}
+      MAM_INTEGRATION_API_KEY: ${MAM_INTEGRATION_API_KEY:?Set MAM_INTEGRATION_API_KEY}
+      SHOPEE_ENV: ${SHOPEE_ENV:-production}
+      SHOPEE_PARTNER_ID: ${SHOPEE_PARTNER_ID:-}
+      SHOPEE_PARTNER_KEY: ${SHOPEE_PARTNER_KEY:-}
+      SHOPEE_REDIRECT_URL: https://${API_DOMAIN:-api.giftoryth.com}/api/shopee/callback
+      LINE_CHANNEL_ACCESS_TOKEN: ${LINE_CHANNEL_ACCESS_TOKEN:-}
+      LINE_CHANNEL_SECRET: ${LINE_CHANNEL_SECRET:-}
+      LINE_ADMIN_USER_ID: ${LINE_ADMIN_USER_ID:-}
+    depends_on:
+      postgres-mam:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+  giftoryth-web:
+    build:
+      context: ${WEB_REPO_PATH:-../../giftoryth-admin}
+      dockerfile: Dockerfile.next
+    container_name: omnichannel-giftoryth-web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 8080
+      PRIMARY_DOMAIN: ${WEB_DOMAIN:-www.giftoryth.com}
+      NEXT_PUBLIC_SITE_URL: https://${WEB_DOMAIN:-www.giftoryth.com}
+      DATABASE_URL: postgresql://${WEB_POSTGRES_USER:-giftoryth}:${WEB_POSTGRES_PASSWORD}@postgres-web:5432/${WEB_POSTGRES_DB:-giftoryth}
+      MAM_API_URL: http://mam-api:3000
+      MAM_INTEGRATION_API_KEY: ${MAM_INTEGRATION_API_KEY:?Set MAM_INTEGRATION_API_KEY}
+      ADMIN_PASSWORD: ${WEB_ADMIN_PASSWORD:?Set WEB_ADMIN_PASSWORD}
+      ADMIN_SESSION_SECRET: ${WEB_ADMIN_SESSION_SECRET:?Set WEB_ADMIN_SESSION_SECRET}
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET: ${WEB_S3_BUCKET:-giftoryth-public}
+      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_PUBLIC_BASE_URL: https://${IMAGES_DOMAIN:-images.giftoryth.com}/${WEB_S3_BUCKET:-giftoryth-public}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${NEXT_PUBLIC_GOOGLE_MAPS_API_KEY:-}
+      NEXT_PUBLIC_LINE_LIFF_ID: ${NEXT_PUBLIC_LINE_LIFF_ID:-}
+    depends_on:
+      postgres-web:
+        condition: service_healthy
+      mam-api:
+        condition: service_started
+
+volumes:
+  caddy_data:
+  caddy_config:
+  mam_pg_data:
+  web_pg_data:
+  minio_data:

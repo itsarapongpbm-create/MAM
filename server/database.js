@@ -167,6 +167,55 @@ async function initDatabase() {
                 CREATE INDEX IF NOT EXISTS idx_stock_res_prod_status ON stock_reservations(product_id, status);
                 CREATE INDEX IF NOT EXISTS idx_channel_orders_status ON channel_orders(status);
                 CREATE INDEX IF NOT EXISTS idx_channel_orders_channel ON channel_orders(channel);
+                ALTER TABLE channel_orders ADD COLUMN IF NOT EXISTS line_user_id VARCHAR(100);
+                CREATE TABLE IF NOT EXISTS channel_connections (
+                    id SERIAL PRIMARY KEY,
+                    company_id INTEGER NOT NULL DEFAULT 1 REFERENCES companies(id) ON DELETE RESTRICT,
+                    channel VARCHAR(30) UNIQUE NOT NULL,
+                    shop_id VARCHAR(100),
+                    shop_name VARCHAR(255),
+                    status VARCHAR(30) NOT NULL DEFAULT 'DISCONNECTED',
+                    access_token TEXT,
+                    refresh_token TEXT,
+                    token_expires_at VARCHAR(40),
+                    refresh_expires_at VARCHAR(40),
+                    config_json TEXT,
+                    last_sync_at VARCHAR(40),
+                    last_error TEXT,
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS channel_sku_mappings (
+                    id SERIAL PRIMARY KEY,
+                    company_id INTEGER NOT NULL DEFAULT 1 REFERENCES companies(id) ON DELETE RESTRICT,
+                    channel VARCHAR(30) NOT NULL DEFAULT 'SHOPEE',
+                    mam_sku VARCHAR(80) NOT NULL,
+                    external_item_id VARCHAR(100) NOT NULL,
+                    external_model_id VARCHAR(100) DEFAULT '0',
+                    external_title VARCHAR(255),
+                    stock_mode VARCHAR(30) NOT NULL DEFAULT 'ASSEMBLED_PLUS_BOM',
+                    buffer_stock INTEGER NOT NULL DEFAULT 0,
+                    sync_enabled SMALLINT NOT NULL DEFAULT 1,
+                    last_synced_stock INTEGER,
+                    last_synced_at VARCHAR(40),
+                    last_sync_error TEXT,
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(channel, external_item_id, external_model_id)
+                );
+                CREATE TABLE IF NOT EXISTS stock_sync_logs (
+                    id SERIAL PRIMARY KEY,
+                    channel VARCHAR(30) NOT NULL,
+                    direction VARCHAR(20) NOT NULL DEFAULT 'OUTBOUND',
+                    mam_sku VARCHAR(80),
+                    external_ref VARCHAR(120),
+                    pushed_stock INTEGER,
+                    status VARCHAR(20) NOT NULL DEFAULT 'SUCCESS',
+                    message TEXT,
+                    payload_json TEXT,
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_sku_map_mam_sku ON channel_sku_mappings(mam_sku);
             `);
 
             await syncDocumentSequences(db);

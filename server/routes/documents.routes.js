@@ -922,6 +922,19 @@ router.post('/:id/actions/:action', async (req, res) => {
         const nextStatus = actDef.to;
         const items = await db.allAsync('SELECT * FROM document_items WHERE document_id = ?', [doc.id]);
 
+        // ป้องกันการยกเลิกเอกสารที่ผูกกับออเดอร์ออนไลน์โดยตรง (ต้องยกเลิกผ่านหน้าออเดอร์ออนไลน์เพื่อคืนสต็อก BOM และกลับยอดธนาคารให้ครบ)
+        if (actionKey === 'cancel') {
+            const linkedChannelOrder = await db.getAsync(
+                'SELECT id, order_number, status FROM channel_orders WHERE linked_document_id = ? LIMIT 1',
+                [doc.id]
+            );
+            if (linkedChannelOrder && !['CANCELLED', 'EXPIRED'].includes(linkedChannelOrder.status)) {
+                return res.status(400).json({
+                    error: `เอกสารนี้สร้างจากออเดอร์ออนไลน์ ${linkedChannelOrder.order_number} กรุณายกเลิกจากหน้า "ออเดอร์ออนไลน์" เพื่อให้ระบบคืนสต็อก (สำเร็จรูป/BOM) และกลับยอดบัญชีธนาคารอย่างถูกต้องครบถ้วน`
+                });
+            }
+        }
+
         // จัดการสต็อกสินค้าตาม Action Rule
         if (actDef.stock === 'OUT' && typeDef.deductsStock && ['DRAFT', 'CANCELLED', 'REJECTED'].includes(doc.status)) {
             await deductStockForItems(

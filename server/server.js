@@ -38,14 +38,21 @@ const emailRoutes = require('./routes/email.routes');
 const uploadRoutes = require('./routes/upload.routes');
 const bankingRoutes = require('./routes/banking.routes');
 const channelOrdersRoutes = require('./routes/channel-orders.routes');
+const shopeeRoutes = require('./routes/shopee.routes');
+const lineRoutes = require('./routes/line.routes');
 const { checkStorageHealth, getStorageObject } = require('./services/storage.service');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Middlewares
+// Middlewares (เก็บ rawBody สำหรับตรวจสอบ Webhook HMAC Signature ของ Shopee และ LINE)
 app.use(cors());
-app.use(express.json({ limit: '25mb' }));
+app.use(express.json({
+    limit: '25mb',
+    verify: (req, _res, buf) => {
+        req.rawBody = buf ? buf.toString('utf8') : '';
+    }
+}));
 app.use(express.urlencoded({ limit: '25mb', extended: true }));
 
 // Serve frontend static files from public directory
@@ -56,6 +63,7 @@ app.use('/documents/assets', express.static(path.join(__dirname, '..', 'public',
 app.use('/email/assets', express.static(path.join(__dirname, '..', 'public', 'assets')));
 app.use('/banking/assets', express.static(path.join(__dirname, '..', 'public', 'assets')));
 app.use('/orders/assets', express.static(path.join(__dirname, '..', 'public', 'assets')));
+app.use('/channels/assets', express.static(path.join(__dirname, '..', 'public', 'assets')));
 
 // ==========================================================================
 // Health Check Endpoint (PostgreSQL + MinIO Status)
@@ -107,6 +115,8 @@ app.use('/api/email', emailRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/banking', bankingRoutes);
 app.use('/api/channel-orders', channelOrdersRoutes);
+app.use('/api/shopee', shopeeRoutes);
+app.use('/api/line', lineRoutes);
 
 // Proxy route สำหรับดึงไฟล์รูปภาพ/เอกสารจาก MinIO S3 (รองรับการเข้าถึงผ่าน LAN IP ทุกเครื่อง)
 app.use('/api/storage', async (req, res) => {

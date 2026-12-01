@@ -168,6 +168,15 @@ async function runColumnMigrations(db) {
     if (!docColNames.includes('paid_at')) {
         await db.runAsync("ALTER TABLE documents ADD COLUMN paid_at DATETIME");
     }
+
+    // 8. Auto-migrate channel_orders columns (รองรับ line_user_id)
+    const chOrderCols = await db.allAsync("PRAGMA table_info(channel_orders)");
+    if (chOrderCols.length > 0) {
+        const chColNames = chOrderCols.map(c => c.name);
+        if (!chColNames.includes('line_user_id')) {
+            await db.runAsync("ALTER TABLE channel_orders ADD COLUMN line_user_id TEXT");
+        }
+    }
 }
 
 module.exports = {

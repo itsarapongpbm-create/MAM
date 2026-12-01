@@ -154,17 +154,21 @@ document.addEventListener('DOMContentLoaded', () => {
             // Related doc popover
             let relatedDocHtml = '';
             if (cs.ref_doc_number && cs.ref_doc_number !== '-') {
+                const isOnlineOrder = /^(WEB|LINE|SHP|LZD|ORD)-/i.test(cs.ref_doc_number);
                 const isQT = cs.ref_doc_number.startsWith('QT');
                 const isPO = cs.ref_doc_number.startsWith('PO');
-                const refUrl = isPO ? `purchase-order-new.html?id=${encodeURIComponent(cs.ref_doc_number)}` : `quotation-new.html?id=${encodeURIComponent(cs.ref_doc_number)}`;
-                const refBadge = isPO ? 'PO' : (isQT ? 'QT' : 'REF');
+                const refUrl = isOnlineOrder
+                    ? `../orders/index.html?order=${encodeURIComponent(cs.ref_doc_number)}`
+                    : (isPO ? `purchase-order-new.html?id=${encodeURIComponent(cs.ref_doc_number)}` : `quotation-new.html?id=${encodeURIComponent(cs.ref_doc_number)}`);
+                const refBadge = isOnlineOrder ? 'WEB' : (isPO ? 'PO' : (isQT ? 'QT' : 'REF'));
+                const refTitle = isOnlineOrder ? 'ออเดอร์ออนไลน์ต้นทาง' : 'เอกสารต้นทาง / อ้างอิง';
                 relatedDocHtml = `
                     <div class="related-doc-wrapper" style="position: relative; display: inline-flex;">
                         <button type="button" class="btn-related-doc" onclick="toggleRelatedPopover(this, event)" title="อ้างอิง: ${escapeHtml(cs.ref_doc_number)}">
                             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
                         </button>
                         <div class="related-docs-popover ${isBottomRow ? 'dropup' : ''}" style="display: none;">
-                            <div class="popover-title">เอกสารต้นทาง / อ้างอิง</div>
+                            <div class="popover-title">${refTitle}</div>
                             <div class="popover-item">
                                 <span class="popover-badge badge-qt">${refBadge}</span>
                                 <a href="${refUrl}" class="popover-link">${escapeHtml(cs.ref_doc_number)}</a>

@@ -251,7 +251,12 @@
             else if (tx.type === 'ADJUST') { typeBadgeClass = 'adjust'; typeLabel = 'ปรับปรุงยอด'; }
 
             const timeStr = tx.transaction_time ? ` <span style="font-size: 11px; color: #94a3b8;">${escapeHtml(tx.transaction_time)}</span>` : '';
-            const refDisplay = tx.ref_number ? `<span style="font-size: 11px; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; color: #475569; margin-left: 6px;">${escapeHtml(tx.ref_number)}</span>` : '';
+            const isOnlineOrderRef = tx.ref_number && (tx.ref_doc_type === 'CHANNEL_ORDER' || tx.ref_doc_type === 'CHANNEL_ORDER_CANCEL' || /^(WEB|LINE|SHP|LZD|ORD)-/i.test(tx.ref_number));
+            const refDisplay = tx.ref_number
+                ? (isOnlineOrderRef
+                    ? `<a href="/orders/index.html?order=${encodeURIComponent(tx.ref_number)}" style="font-size: 11px; background: #fef2f2; border: 1px solid #fecaca; padding: 2px 7px; border-radius: 4px; color: #7D0A0A; font-weight: 600; margin-left: 6px; text-decoration: none;" title="เปิดดูรายละเอียดออเดอร์ออนไลน์">${escapeHtml(tx.ref_number)}</a>`
+                    : `<span style="font-size: 11px; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; color: #475569; margin-left: 6px;">${escapeHtml(tx.ref_number)}</span>`)
+                : '';
 
             return `
                 <tr>

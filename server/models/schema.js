@@ -544,6 +544,7 @@ async function createTables(db) {
             verified_at TEXT,
             paid_at TEXT,
             cancel_reason TEXT,
+            line_user_id TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(company_id) REFERENCES companies(id)
@@ -583,6 +584,67 @@ async function createTables(db) {
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(order_id) REFERENCES channel_orders(id) ON DELETE CASCADE,
             FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE CASCADE
+        );
+    `);
+
+    // 25. ตารางการเชื่อมต่อช่องทางขาย (Shopee / LINE OA / Lazada OAuth & Config)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS channel_connections (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL DEFAULT 1,
+            channel TEXT UNIQUE NOT NULL,
+            shop_id TEXT,
+            shop_name TEXT,
+            status TEXT NOT NULL DEFAULT 'DISCONNECTED',
+            access_token TEXT,
+            refresh_token TEXT,
+            token_expires_at TEXT,
+            refresh_expires_at TEXT,
+            config_json TEXT,
+            last_sync_at TEXT,
+            last_error TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(company_id) REFERENCES companies(id)
+        );
+    `);
+
+    // 26. ตารางผูก SKU ระหว่าง MAM กับแพลตฟอร์มภายนอก (Shopee Item/Model ID <-> MAM SKU)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS channel_sku_mappings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL DEFAULT 1,
+            channel TEXT NOT NULL DEFAULT 'SHOPEE',
+            mam_sku TEXT NOT NULL,
+            external_item_id TEXT NOT NULL,
+            external_model_id TEXT DEFAULT '0',
+            external_title TEXT,
+            stock_mode TEXT NOT NULL DEFAULT 'ASSEMBLED_PLUS_BOM',
+            buffer_stock INTEGER NOT NULL DEFAULT 0,
+            sync_enabled INTEGER NOT NULL DEFAULT 1,
+            last_synced_stock INTEGER,
+            last_synced_at TEXT,
+            last_sync_error TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(channel, external_item_id, external_model_id),
+            FOREIGN KEY(company_id) REFERENCES companies(id)
+        );
+    `);
+
+    // 27. ตารางประวัติการ Sync สต็อกและ Webhook Log (Stock Sync & Webhook Audit)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS stock_sync_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            channel TEXT NOT NULL,
+            direction TEXT NOT NULL DEFAULT 'OUTBOUND',
+            mam_sku TEXT,
+            external_ref TEXT,
+            pushed_stock INTEGER,
+            status TEXT NOT NULL DEFAULT 'SUCCESS',
+            message TEXT,
+            payload_json TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
     `);
 }

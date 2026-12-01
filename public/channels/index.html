@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เชื่อมต่อช่องทางขาย (Channels & Sync) | MAM DESIGN AND SERVICE</title>
+    <link rel="icon" href="../assets/images/mam-logo.png" type="image/png">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="../assets/css/auth.css?v=30">
+    <link rel="stylesheet" href="../assets/css/dashboard.css?v=30">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <style>
+        .ch-page { padding: 24px 28px; max-width: 1440px; margin: 0 auto; }
+        .ch-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px; margin-bottom: 22px; }
+        .ch-header h1 { margin: 0; font-size: 22px; font-weight: 600; color: #100C08; }
+        .ch-header p { margin: 4px 0 0; font-size: 13px; color: #64748b; }
+
+        .ch-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .ch-card {
+            background: #fff; border: 1px solid rgba(16,12,8,0.1); border-top: 3px solid #7D0A0A;
+            padding: 18px 20px; border-radius: 4px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+        }
+        .ch-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+        .ch-card h2 { margin: 0; font-size: 15px; font-weight: 600; color: #100C08; }
+        .ch-card-desc { font-size: 12.5px; color: #64748b; margin: 6px 0 0; line-height: 1.5; }
+        .ch-pill {
+            display: inline-block; padding: 2px 9px; font-size: 11px; font-weight: 500; border-radius: 2px;
+            border: 1px solid #cbd5e1; color: #475569; background: #f8fafc; white-space: nowrap;
+        }
+        .ch-pill.ok { border-color: #bbf7d0; background: #dcfce7; color: #166534; }
+        .ch-pill.warn { border-color: #fde68a; background: #fef3c7; color: #92400e; }
+
+        .ch-code-box {
+            background: #f8fafc; border: 1px solid #e2e8f0; padding: 8px 10px; font-family: monospace;
+            font-size: 11.5px; color: #334155; word-break: break-all; border-radius: 3px;
+        }
+        .ch-btn {
+            display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; font-size: 12.5px;
+            font-family: inherit; font-weight: 500; cursor: pointer; border: 1px solid #d1d5db;
+            background: #fff; color: #100C08; border-radius: 3px; transition: all 0.15s;
+        }
+        .ch-btn:hover { border-color: #7D0A0A; color: #7D0A0A; }
+        .ch-btn-primary { background: #7D0A0A; border-color: #7D0A0A; color: #fff; }
+        .ch-btn-primary:hover { background: #BF3131; border-color: #BF3131; color: #fff; }
+        .ch-btn-danger { border-color: #dc2626; color: #dc2626; }
+        .ch-btn-danger:hover { background: #dc2626; color: #fff; }
+
+        .ch-panel { background: #fff; border: 1px solid rgba(16,12,8,0.1); border-radius: 4px; padding: 18px 20px; margin-bottom: 20px; }
+        .ch-panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+        .ch-panel-head h3 { margin: 0; font-size: 15px; font-weight: 600; color: #100C08; }
+
+        .ch-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: end; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid #f1f5f9; }
+        .ch-field label { display: block; font-size: 11.5px; color: #475569; margin-bottom: 4px; }
+        .ch-input, .ch-select { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 3px; font-family: inherit; font-size: 12.5px; box-sizing: border-box; }
+        .ch-input:focus, .ch-select:focus { outline: none; border-color: #7D0A0A; }
+
+        .ch-table-wrap { overflow-x: auto; }
+        .ch-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+        .ch-table th { text-align: left; padding: 10px 12px; font-weight: 500; font-size: 11.5px; color: #64748b; background: #f8fafc; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+        .ch-table td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+        .ch-toast {
+            position: fixed; top: 76px; right: 20px; z-index: 2000; background: #fff;
+            border: 1px solid rgba(16,12,8,0.12); border-left: 4px solid #7D0A0A;
+            padding: 12px 18px; box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+            font-size: 13px; color: #100C08; display: none; max-width: 380px;
+        }
+        .ch-toast.show { display: block; }
+    </style>
+</head>
+<body class="dashboard-body">
+    <header class="top-navbar" id="globalTopNavbar"></header>
+
+    <div class="app-layout">
+        <aside class="sidebar-nav" id="sidebarNav">
+            <nav class="sidebar-menu">
+                <div class="menu-section-title">เมนูหลัก</div>
+                <a href="../dashboard/index.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <rect x="3" y="3" width="7" height="9"></rect>
+                        <rect x="14" y="3" width="7" height="5"></rect>
+                        <rect x="14" y="12" width="7" height="9"></rect>
+                        <rect x="3" y="16" width="7" height="5"></rect>
+                    </svg>
+                    <span>ภาพรวมธุรกิจ</span>
+                </a>
+                <a href="../orders/index.html" class="menu-item" id="sidebarChannelOrdersLink">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <path d="M16 10a4 4 0 0 1-8 0"></path>
+                    </svg>
+                    <span>ออเดอร์ออนไลน์</span>
+                    <span class="submenu-badge" id="sidebarPendingSlipBadge" style="display:none;margin-left:auto;background:#7D0A0A;color:#fff;padding:1px 7px;border-radius:10px;font-size:11px;">0</span>
+                </a>
+                <a href="../channels/index.html" class="menu-item active" id="sidebarChannelsLink">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <circle cx="18" cy="5" r="3"></circle>
+                        <circle cx="6" cy="12" r="3"></circle>
+                        <circle cx="18" cy="19" r="3"></circle>
+                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                    </svg>
+                    <span>เชื่อมต่อช่องทางขาย</span>
+                </a>
+                <a href="../inventory/gift-sets.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                    </svg>
+                    <span>ชุดกระเช้า (Gift Sets)</span>
+                </a>
+                <a href="../inventory/inventory.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <line x1="8" y1="6" x2="21" y2="6"></line>
+                        <line x1="8" y1="12" x2="21" y2="12"></line>
+                        <line x1="8" y1="18" x2="21" y2="18"></line>
+                        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                    </svg>
+                    <span>คลังสินค้า & วัตถุดิบ</span>
+                </a>
+            </nav>
+        </aside>
+
+        <main class="main-content">
+            <div class="ch-page">
+                <div class="ch-header">
+                    <div>
+                        <h1>เชื่อมต่อช่องทางขายและสต็อกกลาง (Omnichannel Channels)</h1>
+                        <p>จัดการการเชื่อมต่อ Shopee Open Platform v2, LINE OA / LIFF, การผูก SKU และสต็อกสำรอง (Buffer Stock)</p>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <button type="button" class="ch-btn" id="btnReloadAll">รีเฟรชสถานะ</button>
+                    </div>
+                </div>
+
+                <!-- Channel Status Cards -->
+                <div class="ch-cards">
+                    <!-- Web Storefront -->
+                    <div class="ch-card">
+                        <div>
+                            <div class="ch-card-head">
+                                <h2>1. หน้าเว็บ Giftory (Web Storefront)</h2>
+                                <span class="ch-pill ok">พร้อมใช้งาน</span>
+                            </div>
+                            <p class="ch-card-desc">เชื่อมต่อผ่าน Server-to-Server API Key ตรวจสอบสต็อกสด จองสต็อก 60 นาที และส่งออเดอร์เข้า MAM อัตโนมัติ</p>
+                        </div>
+                        <div>
+                            <div style="font-size:11px;color:#64748b;margin-bottom:4px;">Catalog & Order Endpoint:</div>
+                            <div class="ch-code-box">/api/channel-orders/public/*</div>
+                        </div>
+                    </div>
+
+                    <!-- LINE OA / LIFF -->
+                    <div class="ch-card" style="border-top-color:#06C755;">
+                        <div>
+                            <div class="ch-card-head">
+                                <h2>2. LINE OA (LIFF + Messaging API)</h2>
+                                <span class="ch-pill warn" id="lineStatusPill">รอตั้งค่า Key</span>
+                            </div>
+                            <p class="ch-card-desc" id="lineStatusDesc">เปิดหน้าร้านผ่าน LINE LIFF (สต็อกเดียวกับหน้าเว็บ) พร้อมส่งแจ้งเตือนสถานะคำสั่งซื้อและเลขพัสดุเข้าแชท LINE</p>
+                        </div>
+                        <div>
+                            <div style="font-size:11px;color:#64748b;margin-bottom:4px;">LINE Webhook URL (นำไปวางใน LINE Developers):</div>
+                            <div class="ch-code-box" id="lineWebhookUrl">/api/line/webhook</div>
+                            <div style="margin-top:10px;display:flex;gap:8px;">
+                                <button type="button" class="ch-btn" id="btnTestLine">ทดสอบส่งแจ้งเตือนแอดมิน</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Shopee Open Platform v2 -->
+                    <div class="ch-card" style="border-top-color:#ea580c;">
+                        <div>
+                            <div class="ch-card-head">
+                                <h2>3. Shopee Open Platform v2</h2>
+                                <span class="ch-pill warn" id="shopeeStatusPill">ยังไม่เชื่อมต่อ</span>
+                            </div>
+                            <p class="ch-card-desc" id="shopeeStatusDesc">รองรับ OAuth2 + Auto Token Refresh, รับ Webhook ออเดอร์จาก Shopee และกระจายสต็อกอัตโนมัติ (หัก Buffer Stock)</p>
+                        </div>
+                        <div>
+                            <div style="font-size:11px;color:#64748b;margin-bottom:4px;">Shopee Push Webhook URL:</div>
+                            <div class="ch-code-box" id="shopeeWebhookUrl">/api/shopee/webhook</div>
+                            <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;">
+                                <button type="button" class="ch-btn ch-btn-primary" id="btnConnectShopee">เชื่อมต่อร้าน Shopee (OAuth2)</button>
+                                <button type="button" class="ch-btn ch-btn-danger" id="btnDisconnectShopee" style="display:none;">ตัดการเชื่อมต่อ</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Shopee SKU Mapping Panel -->
+                <div class="ch-panel">
+                    <div class="ch-panel-head">
+                        <div>
+                            <h3>การผูก SKU สินค้ากับ Shopee (SKU Mapping & Buffer Stock)</h3>
+                            <p style="margin:3px 0 0;font-size:12px;color:#64748b;">กำหนด Buffer Stock เพื่อกันสต็อกเผื่อหน้าเว็บ/LINE ป้องกันออเดอร์ชนกันบน Shopee</p>
+                        </div>
+                        <button type="button" class="ch-btn ch-btn-primary" id="btnSyncAllShopee">Sync สต็อกทั้งหมดไป Shopee ตอนนี้</button>
+                    </div>
+
+                    <form id="mappingForm" class="ch-form-grid">
+                        <div class="ch-field">
+                            <label>MAM SKU (รหัสกระเช้า/สินค้า)</label>
+                            <input type="text" id="mapMamSku" list="mamSkuList" class="ch-input" placeholder="เช่น HMP-001" required>
+                            <datalist id="mamSkuList"></datalist>
+                        </div>
+                        <div class="ch-field">
+                            <label>Shopee Item ID</label>
+                            <input type="text" id="mapItemId" class="ch-input" placeholder="เช่น 24891234567" required>
+                        </div>
+                        <div class="ch-field">
+                            <label>Shopee Model ID (0 หากไม่มีตัวเลือก)</label>
+                            <input type="text" id="mapModelId" class="ch-input" value="0">
+                        </div>
+                        <div class="ch-field">
+                            <label>โหมดคำนวณสต็อก</label>
+                            <select id="mapStockMode" class="ch-select">
+                                <option value="ASSEMBLED_PLUS_BOM">สำเร็จรูป + วัตถุดิบ BOM</option>
+                                <option value="ASSEMBLED_ONLY">สต็อกสำเร็จรูปเท่านั้น</option>
+                                <option value="PREORDER">Pre-order (ส่งสต็อก 99)</option>
+                            </select>
+                        </div>
+                        <div class="ch-field">
+                            <label>Buffer Stock (กันเผื่อไว้กี่ชุด)</label>
+                            <input type="number" id="mapBuffer" class="ch-input" value="1" min="0">
+                        </div>
+                        <div class="ch-field">
+                            <button type="submit" class="ch-btn ch-btn-primary" style="width:100%;justify-content:center;">บันทึกการผูก SKU</button>
+                        </div>
+                    </form>
+
+                    <div class="ch-table-wrap">
+                        <table class="ch-table">
+                            <thead>
+                                <tr>
+                                    <th>MAM SKU / ชื่อสินค้า</th>
+                                    <th>Shopee Item : Model ID</th>
+                                    <th>โหมดสต็อก</th>
+                                    <th>Buffer</th>
+                                    <th>สต็อกล่าสุดที่ส่งไป</th>
+                                    <th>สถานะล่าสุด</th>
+                                    <th style="text-align:right;">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="mappingsTableBody">
+                                <tr><td colspan="7" style="text-align:center;padding:30px;color:#64748b;">กำลังโหลดข้อมูล...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Sync & Webhook Audit Logs -->
+                <div class="ch-panel">
+                    <div class="ch-panel-head">
+                        <h3>ประวัติการ Sync สต็อกและรับ Webhook (ล่าสุด 40 รายการ)</h3>
+                    </div>
+                    <div class="ch-table-wrap">
+                        <table class="ch-table">
+                            <thead>
+                                <tr>
+                                    <th>เวลา</th>
+                                    <th>ช่องทาง</th>
+                                    <th>ทิศทาง</th>
+                                    <th>SKU / Ref</th>
+                                    <th>จำนวนที่ส่ง</th>
+                                    <th>สถานะ</th>
+                                    <th>รายละเอียด</th>
+                                </tr>
+                            </thead>
+                            <tbody id="syncLogsTableBody">
+                                <tr><td colspan="7" style="text-align:center;padding:24px;color:#64748b;">ยังไม่มีประวัติการ Sync</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div class="ch-toast" id="chToast"></div>
+
+    <script src="../assets/js/auth-guard.js"></script>
+    <script src="../assets/js/global-navbar.js"></script>
+    <script src="../assets/js/channels.js?v=1"></script>
+</body>
+</html>

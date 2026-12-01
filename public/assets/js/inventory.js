@@ -564,7 +564,11 @@ function renderMovementsTable() {
                 </td>
                 <td>
                     <div style="font-weight: 500; font-size: 12.5px; color: #334155;">${escapeHtml(m.remarks || '-')}</div>
-                    ${m.ref_doc_number ? `<small style="color: #64748b;">เอกสารอ้างอิง: <strong style="color: #7D0A0A;">${escapeHtml(m.ref_doc_number)}</strong></small>` : ''}
+                    ${m.ref_doc_number
+                        ? ((m.ref_doc_type === 'CHANNEL_ORDER' || m.ref_doc_type === 'CHANNEL_ORDER_CANCEL' || /^(WEB|LINE|SHP|LZD|ORD)-/i.test(m.ref_doc_number))
+                            ? `<small style="color: #64748b;">ออเดอร์ออนไลน์: <a href="/orders/index.html?order=${encodeURIComponent(m.ref_doc_number)}" style="color: #7D0A0A; font-weight: 700; text-decoration: underline;">${escapeHtml(m.ref_doc_number)}</a></small>`
+                            : `<small style="color: #64748b;">เอกสารอ้างอิง: <strong style="color: #7D0A0A;">${escapeHtml(m.ref_doc_number)}</strong></small>`)
+                        : ''}
                 </td>
                 <td style="font-size: 12px; color: #64748b;">${escapeHtml(m.created_by || 'Admin')}</td>
             </tr>

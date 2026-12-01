@@ -462,6 +462,32 @@
             }
         }
 
+        let chLink = sidebarMenu.querySelector('#sidebarChannelsLink, a[href*="/channels/index.html"], a[href*="../channels/index.html"]');
+        if (!chLink) {
+            chLink = document.createElement('a');
+            chLink.href = '/channels/index.html';
+            chLink.className = 'menu-item';
+            chLink.id = 'sidebarChannelsLink';
+            chLink.innerHTML = `
+                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                    <circle cx="18" cy="5" r="3"></circle>
+                    <circle cx="6" cy="12" r="3"></circle>
+                    <circle cx="18" cy="19" r="3"></circle>
+                    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                </svg>
+                <span>เชื่อมต่อช่องทางขาย</span>
+            `;
+            if (link.nextSibling) {
+                sidebarMenu.insertBefore(chLink, link.nextSibling);
+            } else {
+                sidebarMenu.appendChild(chLink);
+            }
+        }
+        if (window.location.pathname.includes('/channels/')) {
+            chLink.classList.add('active');
+        }
+
         if (window.location.pathname.includes('/orders/')) {
             link.classList.add('active');
             return;

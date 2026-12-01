@@ -7,21 +7,21 @@ const ROLE_PERMISSIONS = {
     ADMIN: {
         title: 'เจ้าของกิจการ (Admin)',
         badgeClass: 'badge-role-admin',
-        allowedPaths: ['dashboard', 'documents', 'expenses', 'withholding-tax', 'inventory', 'banking', 'contacts', 'email', 'admin-web', 'settings'],
+        allowedPaths: ['dashboard', 'orders', 'documents', 'expenses', 'withholding-tax', 'inventory', 'banking', 'contacts', 'email', 'admin-web', 'settings'],
         canManageUsers: true,
         canViewFinancialMetrics: true
     },
     ACCOUNTANT: {
         title: 'นักบัญชี (Accountant)',
         badgeClass: 'badge-role-accountant',
-        allowedPaths: ['dashboard', 'documents', 'expenses', 'withholding-tax', 'inventory', 'banking', 'contacts', 'email', 'admin-web'],
+        allowedPaths: ['dashboard', 'orders', 'documents', 'expenses', 'withholding-tax', 'inventory', 'banking', 'contacts', 'email', 'admin-web'],
         canManageUsers: false,
         canViewFinancialMetrics: true
     },
     SALES: {
         title: 'พนักงานขาย (Sales)',
         badgeClass: 'badge-role-sales',
-        allowedPaths: ['dashboard', 'documents', 'inventory', 'contacts', 'email'],
+        allowedPaths: ['dashboard', 'orders', 'documents', 'inventory', 'contacts', 'email'],
         canManageUsers: false,
         canViewFinancialMetrics: false
     }
@@ -56,7 +56,7 @@ window.getCurrentUser = getCurrentUser;
 function enforceAuthGuard() {
     const user = getCurrentUser();
     const currentPath = window.location.pathname.toLowerCase();
-    const isRootLogin = currentPath === '/' || (currentPath.endsWith('/index.html') && !currentPath.includes('/dashboard/') && !currentPath.includes('/banking/'));
+    const isRootLogin = currentPath === '/' || currentPath === '/index.html';
     const isAuthPage = isRootLogin || currentPath.includes('/auth/');
 
     if (!user) {

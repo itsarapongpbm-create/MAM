@@ -423,7 +423,7 @@ async function createChannelOrder(payload) {
                 shipping_address, pinned_lat, pinned_lng,
                 delivery_date, delivery_time_slot, delivery_instructions,
                 greeting_card_json, need_tax_invoice, tax_invoice_json,
-                coupon_code, subtotal, discount_amount, shipping_fee, grand_total
+                coupon_code, subtotal, discount_amount, shipping_fee, grand_total, line_user_id
             ) VALUES (
                 1, ?, ?, ?,
                 ?, ?, ?, ?,
@@ -433,7 +433,7 @@ async function createChannelOrder(payload) {
                 ?, ?, ?,
                 ?, ?, ?,
                 ?, ?, ?,
-                ?, ?, ?, ?, ?
+                ?, ?, ?, ?, ?, ?
             )
         `, [
             orderNumber,
@@ -465,7 +465,8 @@ async function createChannelOrder(payload) {
             subtotal,
             discountAmount,
             shippingFee,
-            grandTotal
+            grandTotal,
+            payload.line_user_id || null
         ]);
 
         const orderId = orderInsert.lastID;

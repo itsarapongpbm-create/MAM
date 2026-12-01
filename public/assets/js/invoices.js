@@ -140,10 +140,13 @@ document.addEventListener('DOMContentLoaded', () => {
             let relatedDocHtml = '';
             let popoverItems = '';
             if (inv.ref_doc_number && inv.ref_doc_number !== '-') {
+                const isOnlineOrder = /^(WEB|LINE|SHP|LZD|ORD)-/i.test(inv.ref_doc_number);
                 const isBN = inv.ref_doc_number.startsWith('BN');
-                const badgeType = isBN ? 'badge-bn' : 'badge-qt';
-                const badgeLabel = isBN ? 'BN' : 'QT';
-                const targetUrl = isBN ? `billing-note-new.html?id=${encodeURIComponent(inv.ref_doc_number)}` : `quotation-new.html?id=${encodeURIComponent(inv.ref_doc_number)}`;
+                const badgeType = isOnlineOrder ? 'badge-inv' : (isBN ? 'badge-bn' : 'badge-qt');
+                const badgeLabel = isOnlineOrder ? 'WEB' : (isBN ? 'BN' : 'QT');
+                const targetUrl = isOnlineOrder
+                    ? `../orders/index.html?order=${encodeURIComponent(inv.ref_doc_number)}`
+                    : (isBN ? `billing-note-new.html?id=${encodeURIComponent(inv.ref_doc_number)}` : `quotation-new.html?id=${encodeURIComponent(inv.ref_doc_number)}`);
                 popoverItems += `
                     <div class="popover-item">
                         <span class="popover-badge ${badgeType}">${badgeLabel}</span>

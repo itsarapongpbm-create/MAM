@@ -1,0 +1,20 @@
+# Caddy Automatic HTTPS Reverse Proxy for Giftory TH + MAM Omnichannel
+# แก้ไขโดเมนให้ตรงกับ DNS A Record ที่ชี้มายัง Cloud VPS ของคุณ
+
+www.giftoryth.com {
+    encode gzip zstd
+    reverse_proxy giftoryth-web:8080
+}
+
+giftoryth.com {
+    redir https://www.giftoryth.com{uri} permanent
+}
+
+api.giftoryth.com {
+    encode gzip zstd
+    reverse_proxy mam-api:3000
+}
+
+images.giftoryth.com {
+    reverse_proxy minio:9000
+}

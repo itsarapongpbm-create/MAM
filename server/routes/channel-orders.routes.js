@@ -21,6 +21,8 @@ const {
     cancelOrderAndReleaseStock,
     formatOrderRow
 } = require('../services/omnichannel-stock.service');
+const { scheduleStockBroadcast } = require('../services/stock-broadcaster.service');
+const { scheduleLineOrderNotification } = require('../services/line.service');
 
 const SLIP_BUCKET = process.env.MINIO_BUCKET_SLIPS || 'giftory-slips';
 
@@ -209,6 +211,12 @@ router.post('/public/orders', requireIntegrationKey, async (req, res) => {
             slip_url: slipUrl
         });
 
+        const affectedSkus = (result.items || []).map(i => i.sku).filter(Boolean);
+        if (affectedSkus.length > 0) {
+            scheduleStockBroadcast(affectedSkus, `order_created:${result.order.order_number}`);
+        }
+        scheduleLineOrderNotification(result.order, slipUrl ? 'SLIP_UPLOADED' : 'ORDER_CREATED');
+
         res.status(201).json({
             success: true,
             order: result.order,
@@ -257,6 +265,7 @@ router.post('/public/orders/:orderNumber/slip', requireIntegrationKey, (req, res
         }
 
         const updated = await attachOrderSlip(orderNumber, { slipUrl });
+        scheduleLineOrderNotification(updated, 'SLIP_UPLOADED');
         res.json({
             success: true,
             order: updated
@@ -520,6 +529,9 @@ router.post('/:id/confirm-payment', async (req, res) => {
             verifiedBy: verified_by || 'ผู้ดูแลระบบ',
             createDocument: create_document !== false
         });
+        const orderItems = await db.allAsync('SELECT sku FROM channel_order_items WHERE order_id = ?', [orderId]);
+        scheduleStockBroadcast(orderItems.map(i => i.sku).filter(Boolean), `payment_confirmed:${result.order.order_number}`);
+        scheduleLineOrderNotification(result.order, 'PAYMENT_CONFIRMED');
         res.json({
             success: true,
             message: 'ยืนยันรับชำระเงิน ตัดสต็อก และบันทึกเอกสารเรียบร้อยแล้ว',
@@ -569,6 +581,8 @@ router.post('/:id/cancel', async (req, res) => {
             cancelLinkedDocument: cancel_linked_document !== false,
             reverseBankTransaction: reverse_bank_transaction !== false
         });
+        const orderItems = await db.allAsync('SELECT sku FROM channel_order_items WHERE order_id = ?', [orderId]);
+        scheduleStockBroadcast(orderItems.map(i => i.sku).filter(Boolean), `order_cancelled:${result.order.order_number}`);
         res.json({
             success: true,
             message: 'ยกเลิกคำสั่งซื้อและคืนสต็อกเรียบร้อยแล้ว',
@@ -616,10 +630,14 @@ router.patch('/:id/fulfillment', async (req, res) => {
         ]);
 
         const updated = await db.getAsync('SELECT * FROM channel_orders WHERE id = ?', [orderId]);
+        const formatted = formatOrderRow(updated);
+        if (nextStatus === 'SHIPPED') {
+            scheduleLineOrderNotification(formatted, 'SHIPPED');
+        }
         res.json({
             success: true,
             message: 'อัปเดตสถานะจัดส่งเรียบร้อยแล้ว',
-            order: formatOrderRow(updated)
+            order: formatted
         });
     } catch (err) {
         res.status(500).json({ error: err.message });
