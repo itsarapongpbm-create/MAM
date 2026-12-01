@@ -95,6 +95,78 @@ async function initDatabase() {
                     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
                 );
                 ALTER TABLE documents ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+                CREATE TABLE IF NOT EXISTS channel_orders (
+                    id SERIAL PRIMARY KEY,
+                    company_id INTEGER NOT NULL DEFAULT 1 REFERENCES companies(id) ON DELETE RESTRICT,
+                    order_number VARCHAR(50) UNIQUE NOT NULL,
+                    channel VARCHAR(30) NOT NULL DEFAULT 'WEB',
+                    external_order_id VARCHAR(100),
+                    status VARCHAR(30) NOT NULL DEFAULT 'PENDING_PAYMENT',
+                    payment_method VARCHAR(40) NOT NULL DEFAULT 'PROMPTPAY_MANUAL',
+                    payment_provider VARCHAR(40) NOT NULL DEFAULT 'MANUAL_TRANSFER',
+                    payment_status VARCHAR(30) NOT NULL DEFAULT 'UNPAID',
+                    slip_url TEXT,
+                    slip_uploaded_at VARCHAR(40),
+                    reserved_until VARCHAR(40),
+                    customer_name VARCHAR(255) NOT NULL,
+                    customer_phone VARCHAR(50),
+                    customer_email VARCHAR(255),
+                    delivery_method VARCHAR(30) DEFAULT 'delivery',
+                    recipient_name VARCHAR(255),
+                    recipient_phone VARCHAR(50),
+                    shipping_address TEXT,
+                    pinned_lat DOUBLE PRECISION,
+                    pinned_lng DOUBLE PRECISION,
+                    delivery_date VARCHAR(40),
+                    delivery_time_slot VARCHAR(100),
+                    delivery_instructions TEXT,
+                    greeting_card_json TEXT,
+                    need_tax_invoice SMALLINT DEFAULT 0,
+                    tax_invoice_json TEXT,
+                    coupon_code VARCHAR(50),
+                    subtotal NUMERIC(14, 2) NOT NULL DEFAULT 0,
+                    discount_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+                    shipping_fee NUMERIC(14, 2) NOT NULL DEFAULT 0,
+                    grand_total NUMERIC(14, 2) NOT NULL DEFAULT 0,
+                    linked_document_id INTEGER,
+                    linked_bank_tx_id INTEGER,
+                    tracking_number VARCHAR(120),
+                    delivery_note TEXT,
+                    verified_by VARCHAR(100),
+                    verified_at VARCHAR(40),
+                    paid_at VARCHAR(40),
+                    cancel_reason TEXT,
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS channel_order_items (
+                    id SERIAL PRIMARY KEY,
+                    order_id INTEGER NOT NULL REFERENCES channel_orders(id) ON DELETE CASCADE,
+                    sku VARCHAR(80),
+                    external_product_id VARCHAR(120),
+                    product_name VARCHAR(255) NOT NULL,
+                    stock_mode VARCHAR(30) NOT NULL DEFAULT 'PREORDER',
+                    quantity NUMERIC(14, 2) NOT NULL DEFAULT 1,
+                    unit_price NUMERIC(14, 2) NOT NULL DEFAULT 0,
+                    total_price NUMERIC(14, 2) NOT NULL DEFAULT 0,
+                    deduction_plan_json TEXT,
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS stock_reservations (
+                    id SERIAL PRIMARY KEY,
+                    order_id INTEGER NOT NULL REFERENCES channel_orders(id) ON DELETE CASCADE,
+                    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+                    sku VARCHAR(80),
+                    qty NUMERIC(14, 2) NOT NULL DEFAULT 0,
+                    reservation_type VARCHAR(30) NOT NULL DEFAULT 'ASSEMBLED',
+                    status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE',
+                    expires_at VARCHAR(40),
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_stock_res_prod_status ON stock_reservations(product_id, status);
+                CREATE INDEX IF NOT EXISTS idx_channel_orders_status ON channel_orders(status);
+                CREATE INDEX IF NOT EXISTS idx_channel_orders_channel ON channel_orders(channel);
             `);
 
             await syncDocumentSequences(db);

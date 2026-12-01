@@ -500,6 +500,91 @@ async function createTables(db) {
             FOREIGN KEY(company_id) REFERENCES companies(id)
         );
     `);
+
+    // 22. ตารางคำสั่งซื้อออนไลน์ทุกช่องทาง (Omnichannel Orders: WEB / LINE / SHOPEE)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS channel_orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL DEFAULT 1,
+            order_number TEXT UNIQUE NOT NULL,
+            channel TEXT NOT NULL DEFAULT 'WEB',
+            external_order_id TEXT,
+            status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT',
+            payment_method TEXT NOT NULL DEFAULT 'PROMPTPAY_MANUAL',
+            payment_provider TEXT NOT NULL DEFAULT 'MANUAL_TRANSFER',
+            payment_status TEXT NOT NULL DEFAULT 'UNPAID',
+            slip_url TEXT,
+            slip_uploaded_at TEXT,
+            reserved_until TEXT,
+            customer_name TEXT NOT NULL,
+            customer_phone TEXT,
+            customer_email TEXT,
+            delivery_method TEXT DEFAULT 'delivery',
+            recipient_name TEXT,
+            recipient_phone TEXT,
+            shipping_address TEXT,
+            pinned_lat REAL,
+            pinned_lng REAL,
+            delivery_date TEXT,
+            delivery_time_slot TEXT,
+            delivery_instructions TEXT,
+            greeting_card_json TEXT,
+            need_tax_invoice INTEGER DEFAULT 0,
+            tax_invoice_json TEXT,
+            coupon_code TEXT,
+            subtotal REAL NOT NULL DEFAULT 0,
+            discount_amount REAL NOT NULL DEFAULT 0,
+            shipping_fee REAL NOT NULL DEFAULT 0,
+            grand_total REAL NOT NULL DEFAULT 0,
+            linked_document_id INTEGER,
+            linked_bank_tx_id INTEGER,
+            tracking_number TEXT,
+            delivery_note TEXT,
+            verified_by TEXT,
+            verified_at TEXT,
+            paid_at TEXT,
+            cancel_reason TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(company_id) REFERENCES companies(id)
+        );
+    `);
+
+    // 23. ตารางรายการสินค้าในคำสั่งซื้อออนไลน์ (Channel Order Items)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS channel_order_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL,
+            sku TEXT,
+            external_product_id TEXT,
+            product_name TEXT NOT NULL,
+            stock_mode TEXT NOT NULL DEFAULT 'PREORDER',
+            quantity REAL NOT NULL DEFAULT 1,
+            unit_price REAL NOT NULL DEFAULT 0,
+            total_price REAL NOT NULL DEFAULT 0,
+            deduction_plan_json TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(order_id) REFERENCES channel_orders(id) ON DELETE CASCADE
+        );
+    `);
+
+    // 24. ตารางจองสต็อกชั่วคราว (Stock Reservations - ป้องกัน Overselling ทุกช่องทาง)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS stock_reservations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL,
+            product_id INTEGER NOT NULL,
+            sku TEXT,
+            qty REAL NOT NULL DEFAULT 0,
+            reservation_type TEXT NOT NULL DEFAULT 'ASSEMBLED',
+            status TEXT NOT NULL DEFAULT 'ACTIVE',
+            expires_at TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(order_id) REFERENCES channel_orders(id) ON DELETE CASCADE,
+            FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE CASCADE
+        );
+    `);
 }
 
 module.exports = {

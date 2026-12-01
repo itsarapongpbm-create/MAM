@@ -37,6 +37,7 @@ const giftSetRoutes = require('./routes/gift-sets.routes');
 const emailRoutes = require('./routes/email.routes');
 const uploadRoutes = require('./routes/upload.routes');
 const bankingRoutes = require('./routes/banking.routes');
+const channelOrdersRoutes = require('./routes/channel-orders.routes');
 const { checkStorageHealth, getStorageObject } = require('./services/storage.service');
 
 const app = express();
@@ -54,6 +55,7 @@ app.use('/inventory/assets', express.static(path.join(__dirname, '..', 'public',
 app.use('/documents/assets', express.static(path.join(__dirname, '..', 'public', 'assets')));
 app.use('/email/assets', express.static(path.join(__dirname, '..', 'public', 'assets')));
 app.use('/banking/assets', express.static(path.join(__dirname, '..', 'public', 'assets')));
+app.use('/orders/assets', express.static(path.join(__dirname, '..', 'public', 'assets')));
 
 // ==========================================================================
 // Health Check Endpoint (PostgreSQL + MinIO Status)
@@ -104,6 +106,7 @@ app.use('/api/gift-sets', giftSetRoutes);
 app.use('/api/email', emailRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/banking', bankingRoutes);
+app.use('/api/channel-orders', channelOrdersRoutes);
 
 // Proxy route สำหรับดึงไฟล์รูปภาพ/เอกสารจาก MinIO S3 (รองรับการเข้าถึงผ่าน LAN IP ทุกเครื่อง)
 app.use('/api/storage', async (req, res) => {

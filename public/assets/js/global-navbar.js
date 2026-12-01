@@ -435,11 +435,60 @@
         }
     }
 
+    function injectOmnichannelSidebarLink() {
+        const sidebarMenu = document.querySelector('#sidebarNav .sidebar-menu, .sidebar-nav .sidebar-menu');
+        if (!sidebarMenu) return;
+
+        let link = sidebarMenu.querySelector('#sidebarChannelOrdersLink, a[href*="/orders/index.html"], a[href*="../orders/index.html"]');
+        if (!link) {
+            link = document.createElement('a');
+            link.href = '/orders/index.html';
+            link.className = 'menu-item';
+            link.id = 'sidebarChannelOrdersLink';
+            link.innerHTML = `
+                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                    <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <path d="M16 10a4 4 0 0 1-8 0"></path>
+                </svg>
+                <span>ออเดอร์ออนไลน์</span>
+                <span class="submenu-badge" id="sidebarPendingSlipBadge" style="display:none;margin-left:auto;background:#7D0A0A;color:#fff;padding:1px 7px;border-radius:10px;font-size:11px;">0</span>
+            `;
+            const firstMenuItem = sidebarMenu.querySelector('a.menu-item');
+            if (firstMenuItem && firstMenuItem.nextSibling) {
+                sidebarMenu.insertBefore(link, firstMenuItem.nextSibling);
+            } else {
+                sidebarMenu.appendChild(link);
+            }
+        }
+
+        if (window.location.pathname.includes('/orders/')) {
+            link.classList.add('active');
+            return;
+        }
+
+        fetch('/api/channel-orders/summary')
+            .then(r => (r.ok ? r.json() : null))
+            .then(data => {
+                const pending = data && data.counts ? (Number(data.counts.SLIP_UPLOADED) || 0) : 0;
+                const badge = document.getElementById('sidebarPendingSlipBadge');
+                if (badge) {
+                    badge.textContent = String(pending);
+                    badge.style.display = pending > 0 ? 'inline-block' : 'none';
+                }
+            })
+            .catch(() => {});
+    }
+
     // Auto-run when DOM is ready
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initGlobalNavbar);
+        document.addEventListener('DOMContentLoaded', () => {
+            initGlobalNavbar();
+            injectOmnichannelSidebarLink();
+        });
     } else {
         initGlobalNavbar();
+        injectOmnichannelSidebarLink();
     }
 
     // Export to global scope
