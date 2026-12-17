@@ -54,11 +54,14 @@ async function seedInitialData(db) {
             }
         }
 
+        const adminEmail = (isProd && process.env.ADMIN_EMAIL)
+            ? String(process.env.ADMIN_EMAIL).trim().toLowerCase()
+            : 'admin@mamdesign.co.th';
         await db.runAsync(`
             INSERT INTO users (company_id, username, email, password, name, role, phone, avatar, status, token_version)
-            VALUES (1, 'admin', 'admin@mamdesign.co.th', ?, 'คุณอิศรพงศ์ โพธิ์งาม', 'ADMIN', '095-939-3979', 'https://ui-avatars.com/api/?name=Itsarapong+Po&background=7D0A0A&color=fff&size=128', 'ACTIVE', 0);
-        `, [hashPassword(passwordToUse)]);
-        console.log('Seeded default Admin user.');
+            VALUES (1, 'admin', ?, ?, 'คุณอิศรพงศ์ โพธิ์งาม', 'ADMIN', '095-939-3979', 'https://ui-avatars.com/api/?name=Itsarapong+Po&background=7D0A0A&color=fff&size=128', 'ACTIVE', 0);
+        `, [adminEmail, hashPassword(passwordToUse)]);
+        console.log(`Seeded default Admin user (${adminEmail}).`);
     }
 }
 

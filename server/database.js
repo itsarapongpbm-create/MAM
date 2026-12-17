@@ -425,6 +425,7 @@ async function initDatabase() {
 
             await createPayrollTables(db);
             await syncDocumentSequences(db);
+            await seedInitialData(db);
             return;
         } catch (err) {
             if (db.isStrictPostgres && db.isStrictPostgres()) {
