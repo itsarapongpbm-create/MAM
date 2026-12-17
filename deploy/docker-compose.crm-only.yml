@@ -1,0 +1,99 @@
+# ==============================================================================
+# MAM CRM 1.0.0 — Standalone Stack for Hostinger Docker Manager
+# ปลอดภัย 100% ไม่ชนพอร์ต 80 / 443 / 5432 / 8080 / 9000 ของเว็บ Giftory เดิม
+# เปิดเฉพาะพอร์ตภายนอก ${MAM_HOST_PORT:-3001} -> 3000 เพื่อให้ Proxy ชี้ crm.giftoryth.com เข้ามา
+# ==============================================================================
+
+services:
+  postgres-mam:
+    image: postgres:16-alpine
+    container_name: mam-crm-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${MAM_POSTGRES_DB:-mam_crm_db}
+      POSTGRES_USER: ${MAM_POSTGRES_USER:-mam_crm_user}
+      POSTGRES_PASSWORD: ${MAM_POSTGRES_PASSWORD:?Set MAM_POSTGRES_PASSWORD}
+    volumes:
+      - mam_crm_pg_data:/var/lib/postgresql/data
+      - ../scripts/schema.postgres.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${MAM_POSTGRES_USER:-mam_crm_user} -d ${MAM_POSTGRES_DB:-mam_crm_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mam-crm-net
+
+  minio-mam:
+    image: ghcr.io/coollabsio/minio:latest
+    container_name: mam-crm-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+    volumes:
+      - mam_crm_minio_data:/data
+    networks:
+      - mam-crm-net
+
+  mam-api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: mam-crm-app
+    restart: unless-stopped
+    ports:
+      - "${MAM_HOST_PORT:-3001}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      TZ: Asia/Bangkok
+      PUBLIC_URL: https://${CRM_DOMAIN:-crm.giftoryth.com}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://crm.giftoryth.com,https://www.giftoryth.com}
+      JWT_SECRET: ${MAM_JWT_SECRET:?Set MAM_JWT_SECRET (>= 32 random chars)}
+      ADMIN_INITIAL_PASSWORD: ${MAM_ADMIN_INITIAL_PASSWORD:?Set MAM_ADMIN_INITIAL_PASSWORD}
+      COOKIE_SECURE: "true"
+      DATABASE_URL: postgresql://${MAM_POSTGRES_USER:-mam_crm_user}:${MAM_POSTGRES_PASSWORD}@postgres-mam:5432/${MAM_POSTGRES_DB:-mam_crm_db}
+      S3_ENDPOINT: http://minio-mam:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET_PRODUCTS: ${MINIO_BUCKET_PRODUCTS:-giftory-products}
+      MINIO_BUCKET_DOCUMENTS: ${MINIO_BUCKET_DOCUMENTS:-giftory-documents}
+      MINIO_BUCKET_SLIPS: ${MINIO_BUCKET_SLIPS:-giftory-slips}
+      MAM_INTEGRATION_API_KEY: ${MAM_INTEGRATION_API_KEY:?Set MAM_INTEGRATION_API_KEY}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-itsarapong.pbm@gmail.com}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM: ${RESEND_FROM:-MAM DESIGN AND SERVICE <no-reply@giftoryth.com>}
+      ENABLE_OPS_ALERTS: ${ENABLE_OPS_ALERTS:-false}
+      SMTP_ENABLED: ${SMTP_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SHOPEE_ENV: ${SHOPEE_ENV:-production}
+      SHOPEE_PARTNER_ID: ${SHOPEE_PARTNER_ID:-}
+      SHOPEE_PARTNER_KEY: ${SHOPEE_PARTNER_KEY:-}
+      SHOPEE_REDIRECT_URL: https://${CRM_DOMAIN:-crm.giftoryth.com}/api/shopee/callback
+      LINE_CHANNEL_ACCESS_TOKEN: ${LINE_CHANNEL_ACCESS_TOKEN:-}
+      LINE_CHANNEL_SECRET: ${LINE_CHANNEL_SECRET:-}
+      LINE_ADMIN_USER_ID: ${LINE_ADMIN_USER_ID:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      META_VERIFY_TOKEN: ${META_VERIFY_TOKEN:-}
+      META_PAGE_ACCESS_TOKEN: ${META_PAGE_ACCESS_TOKEN:-}
+    depends_on:
+      postgres-mam:
+        condition: service_healthy
+      minio-mam:
+        condition: service_started
+    networks:
+      - mam-crm-net
+
+volumes:
+  mam_crm_pg_data:
+  mam_crm_minio_data:
+
+networks:
+  mam-crm-net:
+    driver: bridge
