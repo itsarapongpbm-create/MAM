@@ -3,12 +3,14 @@
  * กำหนดโครงสร้างตารางทั้งหมด 13 ตารางในระบบ
  */
 
+const { createPayrollTables } = require('./payroll-schema');
+
 function documentsTableSql(tableName = 'documents') {
     return `
         CREATE TABLE IF NOT EXISTS ${tableName} (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             company_id INTEGER NOT NULL DEFAULT 1,
-            doc_type TEXT CHECK(doc_type IN ('QUOTATION', 'BILLING_NOTE', 'TAX_INVOICE', 'RECEIPT', 'CASH_SALE', 'PURCHASE_ORDER')) NOT NULL,
+            doc_type TEXT CHECK(doc_type IN ('QUOTATION', 'BILLING_NOTE', 'TAX_INVOICE', 'RECEIPT', 'CASH_SALE', 'CREDIT_NOTE', 'DEBIT_NOTE', 'PURCHASE_ORDER')) NOT NULL,
             doc_number TEXT UNIQUE,
             issue_date TEXT NOT NULL,
             due_date TEXT,
@@ -31,7 +33,7 @@ function documentsTableSql(tableName = 'documents') {
             wht_rate REAL DEFAULT 0,
             wht_amount REAL DEFAULT 0,
             grand_total REAL NOT NULL DEFAULT 0,
-            status TEXT CHECK(status IN ('DRAFT', 'WAITING_APPROVAL', 'APPROVED', 'ISSUED', 'PARTIAL_PAID', 'PAID', 'COMPLETED', 'REJECTED', 'CANCELLED')) DEFAULT 'DRAFT',
+            status TEXT CHECK(status IN ('DRAFT', 'WAITING_APPROVAL', 'APPROVED', 'ISSUED', 'PARTIAL_PAID', 'PAID', 'REFUNDED', 'COMPLETED', 'REJECTED', 'CANCELLED')) DEFAULT 'DRAFT',
             remarks TEXT,
             terms TEXT,
             is_tax_invoice INTEGER DEFAULT 0,
@@ -42,6 +44,16 @@ function documentsTableSql(tableName = 'documents') {
             paid_amount REAL DEFAULT 0,
             balance_due REAL DEFAULT 0,
             seller_snapshot TEXT,
+            reason_code TEXT,
+            reason_text TEXT,
+            original_doc_total REAL DEFAULT 0,
+            adjustment_type TEXT,
+            adjustment_amount REAL DEFAULT 0,
+            currency TEXT DEFAULT 'THB',
+            warehouse_name TEXT DEFAULT 'คลังสินค้า',
+            show_signature INTEGER DEFAULT 1,
+            per_line_settings_json TEXT,
+            attachments_json TEXT,
             created_by INTEGER,
             approved_by INTEGER,
             issued_at DATETIME,
@@ -72,6 +84,7 @@ async function createTables(db) {
             phone TEXT,
             email TEXT,
             website TEXT,
+            branding_json TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
     `);
@@ -177,18 +190,28 @@ async function createTables(db) {
         );
     `);
 
-    // 7. ตารางประวัติการรับชำระเงิน (Document Payments)
+    // 7. ตารางประวัติการรับชำระเงิน (Document Payments — รองรับหลายช่องทางแบบ FlowAccount)
     await db.runAsync(`
         CREATE TABLE IF NOT EXISTS document_payments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             document_id INTEGER NOT NULL,
             paid_date TEXT NOT NULL,
-            method TEXT CHECK(method IN ('CASH', 'TRANSFER', 'CHEQUE', 'CREDIT_CARD')) NOT NULL DEFAULT 'TRANSFER',
+            method TEXT NOT NULL DEFAULT 'TRANSFER',
+            bank_account_id INTEGER,
+            bank_tx_id INTEGER,
             bank_name TEXT,
             ref_no TEXT,
             amount REAL NOT NULL DEFAULT 0,
+            fee_amount REAL DEFAULT 0,
+            wht_rate REAL DEFAULT 0,
             wht_amount REAL DEFAULT 0,
+            adjustment_type TEXT,
+            adjustment_amount REAL DEFAULT 0,
+            under_over_amount REAL DEFAULT 0,
+            under_over_reason TEXT,
+            channels_json TEXT,
             slip_url TEXT,
+            attachments_json TEXT,
             notes TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE
@@ -210,7 +233,7 @@ async function createTables(db) {
         );
     `);
 
-    // 9. ตารางบันทึกค่าใช้จ่าย (Expenses)
+    // 9. ตารางบันทึกค่าใช้จ่าย (Expenses — รองรับ FlowAccount Advance Lifecycle)
     await db.runAsync(`
         CREATE TABLE IF NOT EXISTS expenses (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -218,15 +241,26 @@ async function createTables(db) {
             doc_number TEXT UNIQUE NOT NULL,
             transaction_date TEXT NOT NULL,
             due_date TEXT,
+            credit_days INTEGER DEFAULT 0,
             ref_doc_number TEXT,
+            ref_po_number TEXT,
+            project_name TEXT,
+            currency TEXT DEFAULT 'THB',
             vendor_name TEXT NOT NULL,
             vendor_tax_id TEXT,
             vendor_branch TEXT DEFAULT 'สำนักงานใหญ่',
             vendor_address TEXT,
             category TEXT NOT NULL,
-            payment_status TEXT CHECK(payment_status IN ('PAID', 'UNPAID', 'DRAFT')) DEFAULT 'PAID',
+            payment_status TEXT DEFAULT 'UNPAID',
             payment_method TEXT,
+            paid_amount REAL DEFAULT 0,
+            balance_due REAL DEFAULT 0,
+            paid_date TEXT,
+            payment_ref TEXT,
             subtotal REAL NOT NULL DEFAULT 0,
+            discount_type TEXT DEFAULT 'percent',
+            discount_value REAL DEFAULT 0,
+            discount_amount REAL DEFAULT 0,
             vat_type TEXT DEFAULT 'exclude',
             vat_rate REAL DEFAULT 7,
             vat_amount REAL DEFAULT 0,
@@ -234,10 +268,105 @@ async function createTables(db) {
             wht_rate REAL DEFAULT 0,
             wht_amount REAL DEFAULT 0,
             net_total REAL NOT NULL DEFAULT 0,
+            tax_invoice_no TEXT,
+            tax_invoice_date TEXT,
+            tax_invoice_form TEXT DEFAULT 'ภ.พ.30',
+            tax_invoice_url TEXT,
+            wht_cert_id INTEGER,
             slip_url TEXT,
+            attachments_json TEXT,
+            per_line_settings_json TEXT,
             remarks TEXT,
+            internal_notes TEXT,
+            updated_at DATETIME,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(company_id) REFERENCES companies(id)
+        );
+    `);
+
+    // 9.1 ตารางประวัติการชำระเงินค่าใช้จ่าย (Expense Payments — หลายช่องทาง/แบ่งจ่าย)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS expense_payments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            expense_id INTEGER NOT NULL,
+            payment_voucher_id INTEGER,
+            paid_date TEXT NOT NULL,
+            method TEXT NOT NULL DEFAULT 'TRANSFER',
+            bank_account_id INTEGER,
+            bank_tx_id INTEGER,
+            bank_name TEXT,
+            ref_no TEXT,
+            amount REAL NOT NULL DEFAULT 0,
+            fee_amount REAL DEFAULT 0,
+            wht_rate REAL DEFAULT 0,
+            wht_amount REAL DEFAULT 0,
+            under_over_amount REAL DEFAULT 0,
+            under_over_reason TEXT,
+            channels_json TEXT,
+            slip_url TEXT,
+            attachments_json TEXT,
+            notes TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(expense_id) REFERENCES expenses(id) ON DELETE CASCADE
+        );
+    `);
+
+    // 9.2 ตารางประวัติสถานะค่าใช้จ่าย (Expense Status Audit Logs)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS expense_status_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            expense_id INTEGER NOT NULL,
+            action TEXT NOT NULL,
+            from_status TEXT,
+            to_status TEXT,
+            user_id INTEGER,
+            reason TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(expense_id) REFERENCES expenses(id) ON DELETE CASCADE
+        );
+    `);
+
+    // 9.3 ตารางใบเตรียมจ่าย / ใบสำคัญจ่าย (Payment Vouchers / Payment Slips)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS payment_vouchers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL DEFAULT 1,
+            doc_number TEXT UNIQUE NOT NULL,
+            issue_date TEXT NOT NULL,
+            pay_before_date TEXT,
+            vendor_name TEXT NOT NULL,
+            vendor_tax_id TEXT,
+            vendor_branch TEXT DEFAULT 'สำนักงานใหญ่',
+            vendor_address TEXT,
+            total_amount REAL NOT NULL DEFAULT 0,
+            wht_amount REAL DEFAULT 0,
+            net_pay_amount REAL NOT NULL DEFAULT 0,
+            paid_amount REAL DEFAULT 0,
+            status TEXT DEFAULT 'WAITING',
+            payment_method TEXT,
+            bank_account_id INTEGER,
+            paid_date TEXT,
+            payment_ref TEXT,
+            channels_json TEXT,
+            slip_url TEXT,
+            remarks TEXT,
+            updated_at DATETIME,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(company_id) REFERENCES companies(id)
+        );
+    `);
+
+    // 9.4 รายการค่าใช้จ่ายภายในใบเตรียมจ่าย (Payment Voucher Items)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS payment_voucher_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            voucher_id INTEGER NOT NULL,
+            expense_id INTEGER NOT NULL,
+            expense_doc_number TEXT,
+            pay_amount REAL NOT NULL DEFAULT 0,
+            wht_amount REAL DEFAULT 0,
+            FOREIGN KEY(voucher_id) REFERENCES payment_vouchers(id) ON DELETE CASCADE,
+            FOREIGN KEY(expense_id) REFERENCES expenses(id) ON DELETE CASCADE
         );
     `);
 
@@ -265,7 +394,7 @@ async function createTables(db) {
             doc_number TEXT UNIQUE NOT NULL,
             book_number TEXT DEFAULT '01',
             doc_date TEXT NOT NULL,
-            form_type TEXT CHECK(form_type IN ('ภ.ง.ด.1', 'ภ.ง.ด.2', 'ภ.ง.ด.3', 'ภ.ง.ด.53')) DEFAULT 'ภ.ง.ด.53',
+            form_type TEXT DEFAULT 'ภ.ง.ด.53',
             sequence_no TEXT DEFAULT '1',
             payer_tax_id TEXT NOT NULL DEFAULT '0105565160161',
             payer_name TEXT NOT NULL DEFAULT 'บริษัท เอ็มเอเอ็ม ดีไซน์แอนด์เซอร์วิส จำกัด',
@@ -282,6 +411,7 @@ async function createTables(db) {
             tax_condition TEXT DEFAULT 'withheld',
             ref_expense_number TEXT,
             items_json TEXT,
+            meta_json TEXT,
             status TEXT DEFAULT 'COMPLETED',
             cancelled_at DATETIME,
             cancel_reason TEXT,
@@ -327,6 +457,9 @@ async function createTables(db) {
             avatar_url TEXT,
             status TEXT CHECK(status IN ('ACTIVE', 'INACTIVE', 'PENDING', 'REJECTED')) DEFAULT 'ACTIVE',
             approval_token TEXT,
+            token_version INTEGER NOT NULL DEFAULT 0,
+            reset_token_hash TEXT,
+            reset_token_expires_at DATETIME,
             last_login DATETIME,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(company_id) REFERENCES companies(id)
@@ -647,6 +780,119 @@ async function createTables(db) {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
     `);
+
+    // 28. ตารางปิดงวดบัญชี (Accounting Period Lock)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS accounting_periods (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL DEFAULT 1,
+            period TEXT NOT NULL,
+            status TEXT CHECK(status IN ('OPEN', 'LOCKED')) NOT NULL DEFAULT 'OPEN',
+            locked_by INTEGER,
+            locked_by_name TEXT,
+            locked_at DATETIME,
+            unlocked_by INTEGER,
+            unlocked_by_name TEXT,
+            unlocked_at DATETIME,
+            notes TEXT,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(company_id, period),
+            FOREIGN KEY(company_id) REFERENCES companies(id)
+        );
+    `);
+
+    // 29. ตารางบันทึกประวัติการใช้งานระดับระบบ (Centralized System Audit Logs)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS system_audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL DEFAULT 1,
+            user_id INTEGER,
+            user_name TEXT,
+            user_role TEXT,
+            action TEXT NOT NULL,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT,
+            entity_ref TEXT,
+            summary TEXT,
+            details_json TEXT,
+            ip_address TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+    `);
+
+    // 30. ตารางลิงก์แชร์เอกสารออนไลน์สำหรับลูกค้า (Document Share Links)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS document_share_links (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            document_id INTEGER NOT NULL,
+            token_hash TEXT UNIQUE NOT NULL,
+            expires_at DATETIME NOT NULL,
+            revoked_at DATETIME,
+            created_by INTEGER,
+            created_by_name TEXT,
+            view_count INTEGER NOT NULL DEFAULT 0,
+            last_viewed_at DATETIME,
+            customer_approved_at DATETIME,
+            customer_approver_name TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE
+        );
+    `);
+
+    // 31. ตารางคิวส่งอีเมลพร้อมระบบ Retry (Persistent Email Queue)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS email_queue (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL DEFAULT 1,
+            campaign_name TEXT,
+            to_email TEXT NOT NULL,
+            recipient_company TEXT,
+            recipient_contact TEXT,
+            subject TEXT NOT NULL,
+            html_body TEXT NOT NULL,
+            attachments_json TEXT,
+            status TEXT NOT NULL DEFAULT 'PENDING',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            max_attempts INTEGER NOT NULL DEFAULT 3,
+            next_attempt_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            last_error TEXT,
+            provider TEXT,
+            created_by TEXT,
+            sent_at DATETIME,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+    `);
+
+    // 32. ตารางรายชื่อผู้ขอยกเลิกรับอีเมล (PDPA Unsubscribes)
+    await db.runAsync(`
+        CREATE TABLE IF NOT EXISTS email_unsubscribes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT UNIQUE NOT NULL,
+            reason TEXT,
+            unsubscribed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+    `);
+
+    // Indexes สำหรับเพิ่มความเร็วค้นหา/แบ่งหน้าในระยะยาว
+    const indexSqls = [
+        'CREATE INDEX IF NOT EXISTS idx_docs_type_status ON documents(doc_type, status)',
+        'CREATE INDEX IF NOT EXISTS idx_docs_issue_date ON documents(issue_date)',
+        'CREATE INDEX IF NOT EXISTS idx_docs_due_date ON documents(due_date)',
+        'CREATE INDEX IF NOT EXISTS idx_docs_customer_name ON documents(customer_name)',
+        'CREATE INDEX IF NOT EXISTS idx_exp_tx_date ON expenses(transaction_date)',
+        'CREATE INDEX IF NOT EXISTS idx_exp_due_date ON expenses(due_date)',
+        'CREATE INDEX IF NOT EXISTS idx_exp_status ON expenses(payment_status)',
+        'CREATE INDEX IF NOT EXISTS idx_wht_pay_date ON withholding_taxes(payment_date)',
+        'CREATE INDEX IF NOT EXISTS idx_cust_name ON customers(name)',
+        'CREATE INDEX IF NOT EXISTS idx_doc_share_doc ON document_share_links(document_id)',
+        'CREATE INDEX IF NOT EXISTS idx_email_queue_status ON email_queue(status, next_attempt_at)'
+    ];
+    for (const idxSql of indexSqls) {
+        try { await db.runAsync(idxSql); } catch (_) {}
+    }
+
+    await createPayrollTables(db);
 }
 
 module.exports = {

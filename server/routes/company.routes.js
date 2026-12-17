@@ -6,9 +6,11 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const { requireAuth, requireRole } = require('../middleware/auth.middleware');
+const { recordSystemAudit } = require('../services/audit.service');
 
-// ดึงข้อมูลบริษัท (MAM DESIGN AND SERVICE)
-router.get('/', async (req, res) => {
+// ดึงข้อมูลบริษัท (MAM DESIGN AND SERVICE) - ผู้ใช้ที่ล็อกอินแล้วทุกคนดูได้เพื่อออกเอกสาร/พิมพ์
+router.get('/', requireAuth, async (req, res) => {
     try {
         const company = await db.getAsync('SELECT * FROM companies ORDER BY id LIMIT 1');
         if (!company) return res.status(404).json({ error: 'Company not found' });
@@ -33,8 +35,17 @@ async function updateCompanyInfo(req, res) {
             phone,
             email,
             website,
-            logo_url
+            logo_url,
+            branding_json,
+            branding
         } = req.body;
+
+        let nextBrandingJson = null;
+        if (branding_json !== undefined) {
+            nextBrandingJson = typeof branding_json === 'string' ? branding_json : JSON.stringify(branding_json);
+        } else if (branding !== undefined && branding !== null && typeof branding === 'object') {
+            nextBrandingJson = JSON.stringify(branding);
+        }
 
         await db.runAsync(`
             UPDATE companies
@@ -46,7 +57,8 @@ async function updateCompanyInfo(req, res) {
                 phone = COALESCE(?, phone),
                 email = COALESCE(?, email),
                 website = COALESCE(?, website),
-                logo_url = COALESCE(?, logo_url)
+                logo_url = COALESCE(?, logo_url),
+                branding_json = COALESCE(?, branding_json)
             WHERE id = ?
         `, [
             name !== undefined ? name : null,
@@ -58,10 +70,19 @@ async function updateCompanyInfo(req, res) {
             email !== undefined ? email : null,
             website !== undefined ? website : null,
             logo_url !== undefined ? logo_url : null,
+            nextBrandingJson,
             existing.id
         ]);
 
         const updated = await db.getAsync('SELECT * FROM companies WHERE id = ?', [existing.id]);
+        await recordSystemAudit({
+            req,
+            action: 'COMPANY_UPDATED',
+            entityType: 'COMPANY',
+            entityId: existing.id,
+            entityRef: updated?.code || 'COMPANY',
+            summary: `อัปเดตข้อมูลบริษัท ${updated?.name || ''}`
+        });
         res.json({
             message: 'บันทึกข้อมูลบริษัทเรียบร้อยแล้ว',
             company: updated,
@@ -72,7 +93,7 @@ async function updateCompanyInfo(req, res) {
     }
 }
 
-router.put('/', updateCompanyInfo);
-router.post('/', updateCompanyInfo);
+router.put('/', requireAuth, requireRole('ADMIN'), updateCompanyInfo);
+router.post('/', requireAuth, requireRole('ADMIN'), updateCompanyInfo);
 
 module.exports = router;

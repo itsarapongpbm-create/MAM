@@ -23,6 +23,7 @@ const {
 } = require('../services/omnichannel-stock.service');
 const { scheduleStockBroadcast } = require('../services/stock-broadcaster.service');
 const { scheduleLineOrderNotification } = require('../services/line.service');
+const { requireAuth, requireRole } = require('../middleware/auth.middleware');
 
 const SLIP_BUCKET = process.env.MINIO_BUCKET_SLIPS || 'giftory-slips';
 
@@ -318,8 +319,9 @@ router.get('/public/orders/:orderNumber', requireIntegrationKey, async (req, res
 });
 
 // ============================================================================
-// SECTION B: INTERNAL MAM DASHBOARD ENDPOINTS
+// SECTION B: INTERNAL MAM DASHBOARD ENDPOINTS (ต้องเข้าสู่ระบบ)
 // ============================================================================
+router.use(requireAuth);
 
 // B1. สรุปตัวเลข KPI ออเดอร์ออนไลน์
 router.get('/summary', async (_req, res) => {
@@ -519,14 +521,15 @@ router.get('/:id', async (req, res) => {
     }
 });
 
-// B4. แอดมินกดยืนยันรับชำระเงิน -> ตัดสต็อกจริง + ลงบัญชีธนาคาร + สร้างเอกสารขาย
-router.post('/:id/confirm-payment', async (req, res) => {
+// B4. แอดมินกดยืนยันรับชำระเงิน -> ตัดสต็อกจริง + ลงบัญชีธนาคาร + สร้างเอกสารขาย (ADMIN / ACCOUNTANT เท่านั้น)
+router.post('/:id/confirm-payment', requireRole('ADMIN', 'ACCOUNTANT'), async (req, res) => {
     try {
         const orderId = parseInt(req.params.id, 10);
-        const { bank_account_id, verified_by, create_document } = req.body || {};
+        const { bank_account_id, create_document } = req.body || {};
+        const actorName = req.user?.name || req.user?.username || 'Admin';
         const result = await confirmOrderPayment(orderId, {
             bankAccountId: bank_account_id ? Number(bank_account_id) : null,
-            verifiedBy: verified_by || 'ผู้ดูแลระบบ',
+            verifiedBy: actorName,
             createDocument: create_document !== false
         });
         const orderItems = await db.allAsync('SELECT sku FROM channel_order_items WHERE order_id = ?', [orderId]);
@@ -543,15 +546,17 @@ router.post('/:id/confirm-payment', async (req, res) => {
     }
 });
 
-// B5. แอดมินปฏิเสธสลิปโอนเงิน
-router.post('/:id/reject-slip', async (req, res) => {
+// B5. แอดมินปฏิเสธสลิปโอนเงิน (ADMIN / ACCOUNTANT เท่านั้น)
+router.post('/:id/reject-slip', requireRole('ADMIN', 'ACCOUNTANT'), async (req, res) => {
     try {
         const orderId = parseInt(req.params.id, 10);
-        const { reason, verified_by } = req.body || {};
+        const { reason } = req.body || {};
+        const actorName = req.user?.name || req.user?.username || 'Admin';
         const order = await rejectOrderSlip(orderId, {
             reason: reason || 'สลิปไม่ถูกต้องหรือไม่ชัดเจน กรุณาอัปโหลดใหม่',
-            verifiedBy: verified_by || 'ผู้ดูแลระบบ'
+            verifiedBy: actorName
         });
+        scheduleLineOrderNotification(order, 'SLIP_REJECTED');
         res.json({
             success: true,
             message: 'ปฏิเสธสลิปและแจ้งสถานะรอชำระใหม่เรียบร้อยแล้ว',
@@ -563,26 +568,27 @@ router.post('/:id/reject-slip', async (req, res) => {
     }
 });
 
-// B6. ยกเลิกออเดอร์และคืนสต็อก
-router.post('/:id/cancel', async (req, res) => {
+// B6. ยกเลิกออเดอร์และคืนสต็อก (ADMIN / ACCOUNTANT เท่านั้น)
+router.post('/:id/cancel', requireRole('ADMIN', 'ACCOUNTANT'), async (req, res) => {
     try {
         const orderId = parseInt(req.params.id, 10);
         const {
             reason,
-            user_name,
             restock_if_paid,
             cancel_linked_document = true,
             reverse_bank_transaction = true
         } = req.body || {};
+        const actorName = req.user?.name || req.user?.username || 'Admin';
         const result = await cancelOrderAndReleaseStock(orderId, {
             reason: reason || 'ยกเลิกโดยผู้ดูแลระบบ',
-            userName: user_name || 'ผู้ดูแลระบบ',
+            userName: actorName,
             restockIfPaid: Boolean(restock_if_paid),
             cancelLinkedDocument: cancel_linked_document !== false,
             reverseBankTransaction: reverse_bank_transaction !== false
         });
         const orderItems = await db.allAsync('SELECT sku FROM channel_order_items WHERE order_id = ?', [orderId]);
         scheduleStockBroadcast(orderItems.map(i => i.sku).filter(Boolean), `order_cancelled:${result.order.order_number}`);
+        scheduleLineOrderNotification(result.order, 'ORDER_CANCELLED');
         res.json({
             success: true,
             message: 'ยกเลิกคำสั่งซื้อและคืนสต็อกเรียบร้อยแล้ว',

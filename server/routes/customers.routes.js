@@ -6,11 +6,45 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const { parsePagination, sendPaginated } = require('../utils/pagination');
+
+const JURISTIC_SQL = "(entity_type = 'JURISTIC' OR ((entity_type IS NULL OR entity_type = '') AND (name LIKE '%บริษัท%' OR name LIKE '%บจก%' OR name LIKE '%ห้างหุ้นส่วน%' OR name LIKE '%หจก%' OR name LIKE '%จำกัด%' OR LENGTH(COALESCE(tax_id, '')) = 13)))";
+const CREDIT_SQL = "(COALESCE(credit_days, 0) > 0 OR (COALESCE(credit_terms, '') NOT LIKE '%เงินสด%' AND (COALESCE(credit_terms, '') LIKE '%วัน%' OR COALESCE(credit_terms, '') LIKE '%เครดิต%')))";
+
+// สรุปสถิติลูกค้า (สำหรับ Server-Side Pagination KPI & Tabs)
+router.get('/stats', async (req, res) => {
+    try {
+        const { type } = req.query;
+        const params = [];
+        let baseCond = "(contact_type IN ('CUSTOMER', 'BOTH') OR contact_type IS NULL OR contact_type = '')";
+        if (type) {
+            baseCond = "(contact_type = ? OR contact_type = 'BOTH')";
+            params.push(type);
+        }
+        const row = await db.getAsync(`
+            SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN ${JURISTIC_SQL} THEN 1 ELSE 0 END) AS juristic,
+                SUM(CASE WHEN NOT ${JURISTIC_SQL} THEN 1 ELSE 0 END) AS individual,
+                SUM(CASE WHEN ${CREDIT_SQL} THEN 1 ELSE 0 END) AS credit
+            FROM customers
+            WHERE ${baseCond}
+        `, params);
+        res.json({
+            total: Number(row?.total) || 0,
+            juristic: Number(row?.juristic) || 0,
+            individual: Number(row?.individual) || 0,
+            credit: Number(row?.credit) || 0
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
 
 // ดึงรายการลูกค้าทั้งหมด
 router.get('/', async (req, res) => {
     try {
-        const { type, search } = req.query;
+        const { type, search, filter } = req.query;
         let sql = 'SELECT * FROM customers';
         let params = [];
         let conditions = [];
@@ -22,18 +56,37 @@ router.get('/', async (req, res) => {
             conditions.push("(contact_type IN ('CUSTOMER', 'BOTH') OR contact_type IS NULL OR contact_type = '')");
         }
 
+        const f = String(filter || '').toUpperCase();
+        if (f === 'JURISTIC') {
+            conditions.push(JURISTIC_SQL);
+        } else if (f === 'INDIVIDUAL') {
+            conditions.push(`NOT ${JURISTIC_SQL}`);
+        } else if (f === 'CREDIT') {
+            conditions.push(CREDIT_SQL);
+        }
+
         if (search && search.trim()) {
             const term = `%${search.trim()}%`;
-            conditions.push('(name LIKE ? OR code LIKE ? OR tax_id LIKE ? OR email LIKE ? OR phone LIKE ?)');
-            params.push(term, term, term, term, term);
+            conditions.push('(name LIKE ? OR code LIKE ? OR tax_id LIKE ? OR email LIKE ? OR phone LIKE ? OR contact_person LIKE ? OR mobile_phone LIKE ? OR office_phone LIKE ?)');
+            params.push(term, term, term, term, term, term, term, term);
         }
 
         if (conditions.length > 0) {
             sql += ' WHERE ' + conditions.join(' AND ');
         }
+        const pg = parsePagination(req.query);
+        const countSql = sql.replace(/^SELECT\s+\*\s+FROM/i, 'SELECT COUNT(*) as total FROM');
+        const countRow = await db.getAsync(countSql, params);
+        const total = Number(countRow?.total) || 0;
+
         sql += ' ORDER BY id DESC';
-        const customers = await db.allAsync(sql, params);
-        res.json(customers);
+        const queryParams = [...params];
+        if (pg.enabled) {
+            sql += ' LIMIT ? OFFSET ?';
+            queryParams.push(pg.limit, pg.offset);
+        }
+        const customers = await db.allAsync(sql, queryParams);
+        return sendPaginated(res, customers, total, pg);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

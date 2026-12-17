@@ -25,29 +25,83 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let allBillingNotes = [];
     let currentFilter = 'ALL';
+    let currentPage = 1;
+    let pageLimit = 25;
+    let paginationMeta = { page: 1, limit: 25, total: 0, totalPages: 1 };
+    let activeAbort = null;
+    let searchTimer = null;
 
-    const fallbackBillingNotes = [];
+    function renderPaginationBar() {
+        const opts = {
+            containerId: 'billingNotesPaginationBar',
+            afterElement: tableBody ? (tableBody.closest('.table-container') || tableBody.closest('table')) : null,
+            page: paginationMeta.page,
+            limit: paginationMeta.limit,
+            total: paginationMeta.total,
+            totalPages: paginationMeta.totalPages,
+            onPageChange: (p) => { currentPage = p; loadBillingNotes({ skipStats: true }); },
+            onLimitChange: (l) => { pageLimit = l; currentPage = 1; loadBillingNotes({ skipStats: true }); }
+        };
+        if (window.MamPagination) window.MamPagination.render(opts);
+        else { window.__mamPendingPaginations = window.__mamPendingPaginations || []; window.__mamPendingPaginations.push(opts); }
+    }
 
-    async function loadBillingNotes() {
+    async function fetchKpiAndTabs() {
         try {
-            const res = await fetch('/api/documents?type=BILLING_NOTE');
+            const res = await fetch('/api/documents/stats?type=BILLING_NOTE');
             if (res.ok) {
-                const data = await res.json();
-                if (Array.isArray(data)) {
-                    allBillingNotes = data.map(d => formatBillingNote(d));
-                    updateKpiAndTabs();
-                    renderBillingNotes();
-                    return;
+                const stats = await res.json();
+                updateKpiAndTabs(stats);
+                return;
+            }
+        } catch (e) {}
+        updateKpiAndTabs();
+    }
+
+    async function loadBillingNotes(options = {}) {
+        if (activeAbort) activeAbort.abort();
+        activeAbort = new AbortController();
+        const signal = activeAbort.signal;
+
+        const searchTerm = (searchInput?.value || '').trim();
+        const params = new URLSearchParams({
+            type: 'BILLING_NOTE',
+            page: String(currentPage),
+            limit: String(pageLimit),
+            envelope: 'true'
+        });
+        if (currentFilter && currentFilter !== 'ALL') params.set('status', currentFilter);
+        if (searchTerm) params.set('search', searchTerm);
+
+        try {
+            const jobs = [fetch(`/api/documents?${params.toString()}`, { signal })];
+            if (!options.skipStats) jobs.push(fetchKpiAndTabs());
+            const [res] = await Promise.all(jobs);
+            if (res.ok) {
+                const payload = await res.json();
+                const rows = Array.isArray(payload) ? payload : (payload.data || []);
+                const pg = payload.pagination || { page: currentPage, limit: pageLimit, total: rows.length, totalPages: 1 };
+                if (pg.total > 0 && currentPage > pg.totalPages) {
+                    currentPage = pg.totalPages;
+                    return loadBillingNotes({ skipStats: true });
                 }
+                allBillingNotes = rows.map(d => formatBillingNote(d));
+                paginationMeta = pg;
+                renderBillingNotes();
+                renderPaginationBar();
+                return;
             }
         } catch (e) {
+            if (e && e.name === 'AbortError') return;
             console.log('Using local fallback billing notes.');
         }
 
         allBillingNotes = [];
-        updateKpiAndTabs();
+        paginationMeta = { page: 1, limit: pageLimit, total: 0, totalPages: 1 };
         renderBillingNotes();
+        renderPaginationBar();
     }
+    window.loadBillingNotes = loadBillingNotes;
 
     function formatBillingNote(d) {
         let statusKey = d.status || 'WAITING';
@@ -102,27 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderBillingNotes() {
         if (!tableBody) return;
-        const searchTerm = (searchInput?.value || '').trim().toLowerCase();
-
-        let filtered = allBillingNotes;
-        if (currentFilter !== 'ALL') {
-            const isPastDue = b => !['DRAFT', 'PAID', 'CANCELLED'].includes(b.status) && (b.status === 'OVERDUE' || (b.due_date && b.due_date !== '-' && new Date(b.due_date) < new Date(new Date().setHours(0, 0, 0, 0))));
-            if (currentFilter === 'WAITING') {
-                filtered = filtered.filter(b => b.status === 'WAITING' || b.status === 'PARTIAL_PAID' || b.status === 'OVERDUE' || !['DRAFT', 'PAID', 'CANCELLED'].includes(b.status));
-            } else if (currentFilter === 'OVERDUE') {
-                filtered = filtered.filter(isPastDue);
-            } else {
-                filtered = filtered.filter(b => b.status === currentFilter);
-            }
-        }
-
-        if (searchTerm) {
-            filtered = filtered.filter(b =>
-                (b.doc_number && b.doc_number.toLowerCase().includes(searchTerm)) ||
-                (b.customer_name && b.customer_name.toLowerCase().includes(searchTerm)) ||
-                (b.ref_doc_number && b.ref_doc_number.toLowerCase().includes(searchTerm))
-            );
-        }
+        const filtered = allBillingNotes;
 
         if (filtered.length === 0) {
             tableBody.innerHTML = `
@@ -355,6 +389,10 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                                     <span>สร้างซ้ำ</span>
                                 </a>
+                                <button type="button" class="action-menu-item" onclick="if(window.openDocHistoryDrawer) window.openDocHistoryDrawer('${b.id}', 'document')">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                                    <span>ประวัติเอกสาร</span>
+                                </button>
                                 <div class="action-menu-divider"></div>
                                 <button type="button" class="action-menu-item text-danger" onclick="deleteDocument('${b.id}', '${escapeHtml(docNum)}', '${b.status}', '${escapeHtml(b.customer_name)}', '${b.grand_total || 0}')">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -411,6 +449,23 @@ document.addEventListener('DOMContentLoaded', () => {
                         showToast('การเชื่อมต่อผิดพลาด', err.message, 'error');
                     }
                 } else if (action === 'mark_paid') {
+                    if (typeof window.openFlowPaymentModal === 'function') {
+                        const bn = allBillingNotes.find(x => String(x.id) === String(id)) || {};
+                        window.openFlowPaymentModal({
+                            mode: 'sales',
+                            id: id,
+                            docType: 'BILLING_NOTE',
+                            docNumber: num,
+                            partyName: customer,
+                            subtotal: bn.subtotal,
+                            grandTotal: total,
+                            balanceDue: bn.balance_due > 0 ? bn.balance_due : total,
+                            whtRate: bn.wht_rate,
+                            whtAmount: bn.wht_amount,
+                            onSuccess: () => loadBillingNotes()
+                        });
+                        return;
+                    }
                     const dialogRes = await openActionDialog({
                         action: 'pay',
                         title: 'ยืนยันรับชำระเงินใบวางบิล',
@@ -477,7 +532,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function updateKpiAndTabs() {
+    function updateKpiAndTabs(stats) {
+        let allTotalCount = 0;
         let totalCount = 0;
         let totalAmount = 0;
         let draftCount = 0;
@@ -489,35 +545,50 @@ document.addEventListener('DOMContentLoaded', () => {
         let overdueAmount = 0;
         let cancelledCount = 0;
 
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
+        if (stats && stats.counts && stats.amounts) {
+            allTotalCount = stats.counts.all;
+            cancelledCount = stats.counts.cancelled;
+            totalCount = Math.max(0, allTotalCount - cancelledCount);
+            totalAmount = stats.amounts.active;
+            draftCount = stats.counts.draft;
+            waitingCount = stats.counts.waiting;
+            waitingAmount = stats.amounts.outstanding;
+            paidCount = stats.counts.paid;
+            paidAmount = stats.amounts.paid;
+            overdueCount = stats.counts.overdue;
+            overdueAmount = stats.amounts.overdue;
+        } else {
+            allTotalCount = allBillingNotes.length;
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
 
-        allBillingNotes.forEach(bn => {
-            const grandTotal = Number(bn.grand_total) || 0;
-            const balanceDue = Math.max(0, bn.balance_due !== undefined && bn.balance_due !== null ? Number(bn.balance_due) : (grandTotal - (Number(bn.paid_amount) || 0)));
-            if (bn.status === 'CANCELLED') {
-                cancelledCount++;
-                return;
-            }
+            allBillingNotes.forEach(bn => {
+                const grandTotal = Number(bn.grand_total) || 0;
+                const balanceDue = Math.max(0, bn.balance_due !== undefined && bn.balance_due !== null ? Number(bn.balance_due) : (grandTotal - (Number(bn.paid_amount) || 0)));
+                if (bn.status === 'CANCELLED') {
+                    cancelledCount++;
+                    return;
+                }
 
-            totalCount++;
-            totalAmount += grandTotal;
+                totalCount++;
+                totalAmount += grandTotal;
 
-            if (bn.status === 'DRAFT') {
-                draftCount++;
-            } else if (bn.status === 'PAID') {
-                paidCount++;
-                paidAmount += grandTotal;
-            } else if (bn.status === 'OVERDUE' || (bn.due_date && bn.due_date !== '-' && new Date(bn.due_date) < today)) {
-                overdueCount++;
-                overdueAmount += balanceDue;
-                waitingCount++;
-                waitingAmount += balanceDue;
-            } else {
-                waitingCount++;
-                waitingAmount += balanceDue;
-            }
-        });
+                if (bn.status === 'DRAFT') {
+                    draftCount++;
+                } else if (bn.status === 'PAID') {
+                    paidCount++;
+                    paidAmount += grandTotal;
+                } else if (bn.status === 'OVERDUE' || (bn.due_date && bn.due_date !== '-' && new Date(bn.due_date) < today)) {
+                    overdueCount++;
+                    overdueAmount += balanceDue;
+                    waitingCount++;
+                    waitingAmount += balanceDue;
+                } else {
+                    waitingCount++;
+                    waitingAmount += balanceDue;
+                }
+            });
+        }
 
         const elTotalCount = document.getElementById('kpiBnTotalCount');
         const elTotalAmt = document.getElementById('kpiBnTotalAmount');
@@ -540,7 +611,7 @@ document.addEventListener('DOMContentLoaded', () => {
         tabButtons.forEach(btn => {
             const filter = btn.getAttribute('data-filter') || '';
             if (filter === 'ALL' || btn.textContent.includes('ทั้งหมด')) {
-                btn.textContent = `ทั้งหมด (${allBillingNotes.length})`;
+                btn.textContent = `ทั้งหมด (${allTotalCount})`;
             } else if (filter === 'DRAFT' || btn.textContent.includes('ฉบับร่าง')) {
                 btn.textContent = `ฉบับร่าง (${draftCount})`;
             } else if (filter === 'WAITING' || btn.textContent.includes('รอชำระ')) {
@@ -576,13 +647,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     currentFilter = 'ALL';
                 }
             }
-            renderBillingNotes();
+            currentPage = 1;
+            loadBillingNotes({ skipStats: true });
         });
     });
 
     if (searchInput) {
         searchInput.addEventListener('input', () => {
-            renderBillingNotes();
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                currentPage = 1;
+                loadBillingNotes({ skipStats: true });
+            }, 300);
         });
     }
 
@@ -659,17 +735,14 @@ window.toggleRelatedPopover = function(btn, event) {
     }
 };
 
-window.shareDocument = function(docNum, id) {
-    const shareUrl = `${window.location.origin}/documents/print.html?id=${id}&type=BILLING_NOTE`;
-    if (navigator.clipboard) {
-        navigator.clipboard.writeText(shareUrl).then(() => {
-            showToast('คัดลอกลิงก์สำเร็จ', `คัดลอกลิงก์สำหรับแชร์ใบวางบิล ${docNum} เรียบร้อยแล้ว`, 'success');
-        }).catch(() => {
-            prompt(`ลิงก์สำหรับแชร์ใบวางบิล ${docNum}:`, shareUrl);
-        });
-    } else {
-        prompt(`ลิงก์สำหรับแชร์ใบวางบิล ${docNum}:`, shareUrl);
+window.shareDocument = async function(docNum, id) {
+    if (typeof window.openDocShareModal === 'function') {
+        return window.openDocShareModal(id, docNum);
     }
+    const res = await fetch(`/api/documents/${encodeURIComponent(id)}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expires_days: 30 }) });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || 'ไม่สามารถสร้างลิงก์แชร์ได้');
+    prompt(`ลิงก์สำหรับแชร์ใบวางบิล ${docNum}:`, data.share_url);
 };
 
 window.deleteDocument = async function(id, docNum, status, customerName = '-', grandTotal = 0) {

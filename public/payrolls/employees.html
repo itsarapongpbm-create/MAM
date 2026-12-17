@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>สมุดรายชื่อพนักงาน (Employees) | MAM DESIGN AND SERVICE</title>
+    <link rel="icon" href="../assets/images/mam-logo.png" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/auth.css">
+    <link rel="stylesheet" href="../assets/css/dashboard.css">
+    <link rel="stylesheet" href="../assets/css/theme.css">
+    <link rel="stylesheet" href="../assets/css/contacts.css">
+    <link rel="stylesheet" href="../assets/css/payrolls.css">
+</head>
+<body class="dashboard-body contacts-page">
+    <header class="top-navbar"></header>
+
+    <div class="app-layout">
+        <aside class="sidebar-nav" id="sidebarNav">
+            <nav class="sidebar-menu">
+                <div class="menu-section-title">เมนูหลัก</div>
+                <a href="../dashboard/index.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <rect x="3" y="3" width="7" height="9"></rect>
+                        <rect x="14" y="3" width="7" height="5"></rect>
+                        <rect x="14" y="12" width="7" height="9"></rect>
+                        <rect x="3" y="16" width="7" height="5"></rect>
+                    </svg>
+                    <span>ภาพรวมธุรกิจ</span>
+                </a>
+
+                <!-- Dropdown: เอกสารการขาย -->
+                <div class="menu-dropdown-group" id="salesDropdownGroup">
+                    <button type="button" class="menu-dropdown-toggle" id="salesDropdownToggle">
+                        <div class="menu-toggle-content">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                                <polyline points="10 9 9 9 8 9"></polyline>
+                            </svg>
+                            <span>เอกสารการขาย</span>
+                        </div>
+                        <svg class="dropdown-chevron" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="menu-dropdown-list">
+                        <a href="../documents/quotations.html" class="submenu-item"><span>• ใบเสนอราคา</span></a>
+                        <a href="../documents/billing-notes.html" class="submenu-item"><span>• ใบวางบิล</span></a>
+                        <a href="../documents/invoices.html" class="submenu-item"><span>• ใบกำกับภาษี</span></a>
+                        <a href="../documents/receipts.html" class="submenu-item"><span>• ใบเสร็จรับเงิน</span></a>
+                        <a href="../documents/cash-sales.html" class="submenu-item"><span>• ขายสด / บิลเงินสด</span></a>
+                    </div>
+                </div>
+
+                <!-- Dropdown: จัดซื้อ (Purchases) -->
+                <div class="menu-dropdown-group" id="purchaseDropdownGroup">
+                    <button type="button" class="menu-dropdown-toggle" id="purchaseDropdownToggle">
+                        <div class="menu-toggle-content">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                                <circle cx="9" cy="21" r="1"></circle>
+                                <circle cx="20" cy="21" r="1"></circle>
+                                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                            </svg>
+                            <span>จัดซื้อ (Purchases)</span>
+                        </div>
+                        <svg class="dropdown-chevron" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="menu-dropdown-list">
+                        <a href="../documents/purchase-orders.html" class="submenu-item"><span>• ใบสั่งซื้อ (PO)</span></a>
+                        <a href="../expenses/expenses.html" class="submenu-item"><span>• ค่าใช้จ่าย (Expenses)</span></a>
+                    </div>
+                </div>
+
+                <a href="../withholding-tax/withholding-tax.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                    </svg>
+                    <span>ภาษีหัก ณ ที่จ่าย (50 ทวิ)</span>
+                </a>
+
+                <!-- Dropdown: สต็อกสินค้าและกระเช้า -->
+                <div class="menu-dropdown-group" id="inventoryDropdownGroup">
+                    <button type="button" class="menu-dropdown-toggle" id="inventoryDropdownToggle">
+                        <div class="menu-toggle-content">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                            </svg>
+                            <span>สต็อกสินค้า (Inventory)</span>
+                        </div>
+                        <svg class="dropdown-chevron" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="menu-dropdown-list">
+                        <a href="../inventory/inventory.html" class="submenu-item"><span>• ขนม / โบว์ / ตะกร้า</span></a>
+                        <a href="../inventory/gift-sets.html" class="submenu-item"><span>• Gift Set ตามกระเช้า</span></a>
+                        <a href="../inventory/gift-set-builder.html" class="submenu-item"><span>• จัด Gift Set ใหม่</span></a>
+                        <a href="../inventory/gift-set-orders.html" class="submenu-item"><span>• ใบออเดอร์ &amp; รวมซื้อของ</span></a>
+                    </div>
+                </div>
+
+                <!-- Dropdown: สมุดรายชื่อ (Contacts) -->
+                <div class="menu-dropdown-group" id="contactsDropdownGroup">
+                    <button type="button" class="menu-dropdown-toggle" id="contactsDropdownToggle">
+                        <div class="menu-toggle-content">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="9" cy="7" r="4"></circle>
+                                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            </svg>
+                            <span>ข้อมูลคู่ค้า (Contacts)</span>
+                        </div>
+                        <svg class="dropdown-chevron" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="menu-dropdown-list">
+                        <a href="../contacts/customers.html" class="submenu-item"><span>• ลูกค้า (Customers)</span></a>
+                        <a href="../contacts/vendors.html" class="submenu-item"><span>• ผู้ขาย / คู่ค้า (Vendors)</span></a>
+                    </div>
+                </div>
+
+                <div class="menu-section-title">การตั้งค่าระบบ</div>
+                <a href="../settings/users.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="9" cy="7" r="4"></circle>
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                    </svg>
+                    <span>จัดการสิทธิ์ผู้ใช้งาน</span>
+                </a>
+            </nav>
+
+            <div style="margin-top: auto; padding: 14px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; margin: 16px 12px; font-size: 12px; color: #64748b;">
+                <div style="font-weight: 600; color: #1e293b; margin-bottom: 2px; display: flex; align-items: center; gap: 6px;">
+                    <span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #059669;"></span>
+                    MAM DESIGN &amp; SERVICE CRM
+                </div>
+                <div style="font-size: 11px;">ระบบจัดการภายในองค์กร</div>
+            </div>
+        </aside>
+
+        <main class="dashboard-content">
+            <div class="page-header">
+                <div>
+                    <h1 class="page-title">สมุดรายชื่อพนักงาน (Employees)</h1>
+                    <p class="page-subtitle">จัดการข้อมูลพนักงาน ตำแหน่ง แผนก เงินเดือน สิทธิ์ประกันสังคม ภาษี และบัญชีรับเงินเดือน</p>
+                </div>
+                <div class="header-controls" style="display:flex;gap:10px;align-items:center;">
+                    <a href="index.html" class="btn-secondary" style="height:38px;display:inline-flex;align-items:center;padding:0 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#1e293b;text-decoration:none;font-size:13.5px;font-weight:600;">ไปหน้ารายการเงินเดือน</a>
+                    <button type="button" class="btn-primary" onclick="openEmployeeModal()" style="height:38px;padding:0 18px;margin:0;border-radius:8px;font-weight:600;font-size:13.5px;cursor:pointer;">+ เพิ่มพนักงานใหม่</button>
+                </div>
+            </div>
+
+            <div class="kpi-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom: 14px;">
+                <div class="kpi-card">
+                    <span class="kpi-label">พนักงานทั้งหมด</span>
+                    <div class="kpi-value" id="empKpiTotal" style="font-size:19px;margin:4px 0;">0 คน</div>
+                    <span class="trend-note">รวมพนักงานทุกสถานะ</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">ปฏิบัติงานอยู่ (พนักงาน)</span>
+                    <div class="kpi-value" id="empKpiActive" style="font-size:19px;margin:4px 0;color:#059669;">0 คน</div>
+                    <span class="trend-note">รายเดือน / ทดลองงาน</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">ขึ้นสิทธิ์ประกันสังคม</span>
+                    <div class="kpi-value" id="empKpiSso" style="font-size:19px;margin:4px 0;color:#0284c7;">0 คน</div>
+                    <span class="trend-note">นำส่ง สปส. 1-10</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">ฐานเงินเดือนรวม/เดือน</span>
+                    <div class="kpi-value" id="empKpiSalary" style="font-size:19px;margin:4px 0;">฿ 0.00</div>
+                    <span class="trend-note">พนักงานที่ปฏิบัติงานอยู่</span>
+                </div>
+            </div>
+
+            <div class="content-panel">
+                <div class="doc-filter-bar">
+                    <div class="doc-tabs">
+                        <button class="doc-tab-btn active" data-filter="ALL">แสดงทั้งหมด (<span id="empCountAll">0</span>)</button>
+                        <button class="doc-tab-btn" data-filter="ACTIVE">พนักงาน (<span id="empCountActive">0</span>)</button>
+                        <button class="doc-tab-btn" data-filter="PROBATION">ทดลองงาน (<span id="empCountProb">0</span>)</button>
+                        <button class="doc-tab-btn" data-filter="RESIGNED">พ้นสภาพ (<span id="empCountResigned">0</span>)</button>
+                    </div>
+                    <div class="doc-search-box">
+                        <input type="text" id="empSearchInput" placeholder="ค้นหารหัส, ชื่อพนักงาน, แผนก, ตำแหน่ง...">
+                    </div>
+                </div>
+
+                <div class="table-responsive" id="contactsTableWrapper">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>รหัสพนักงาน</th>
+                                <th>ชื่อพนักงาน / ตำแหน่ง</th>
+                                <th>แผนก</th>
+                                <th>อีเมล / เบอร์มือถือ</th>
+                                <th class="text-right">เงินเดือนฐาน</th>
+                                <th>ประกันสังคม / ภาษี</th>
+                                <th>สถานะ</th>
+                                <th style="text-align:center;">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="employeesTableBody"></tbody>
+                    </table>
+                </div>
+
+                <div class="table-pagination-footer" id="contactsPaginationFooter" style="display:none;">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        <span>แสดง</span>
+                        <select id="rowsPerPageSelect" style="height:32px;padding:0 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;color:#334155;background:#fff;cursor:pointer;">
+                            <option value="10" selected>10 รายการ</option>
+                            <option value="25">25 รายการ</option>
+                            <option value="50">50 รายการ</option>
+                            <option value="ALL">ทั้งหมด</option>
+                        </select>
+                        <span id="paginationInfoText">แสดง 0 รายการ</span>
+                    </div>
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;" id="paginationControls"></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ================= Modal: Add / Edit Employee (FlowAccount Style) ================= -->
+    <div class="modal-overlay" id="employeeModal" style="display:none;">
+        <div class="modal-card" style="max-width:820px;width:96%;max-height:92vh;display:flex;flex-direction:column;padding:0;border-radius:12px;overflow:hidden;">
+            <div class="modal-header" style="padding:16px 24px;border-bottom:1px solid #e2e8f0;margin:0;background:#fff;">
+                <div>
+                    <h3 id="empModalTitle" style="margin:0;font-size:17px;font-weight:700;color:#0f172a;">+ เพิ่มพนักงานใหม่</h3>
+                    <div id="empModalPreviewSub" style="font-size:12.5px;color:#64748b;margin-top:2px;">กรอกข้อมูลพนักงานสำหรับออกเงินเดือน สลิป และประกันสังคม</div>
+                </div>
+                <button type="button" class="modal-close" onclick="closeEmployeeModal()">&times;</button>
+            </div>
+
+            <div style="padding:20px 26px;overflow-y:auto;flex:1;">
+                <form id="employeeForm">
+                    <input type="hidden" id="empId">
+
+                    <div class="payroll-section-divider" style="margin-top:0;"><h4>ข้อมูลพนักงานพื้นฐาน</h4></div>
+                    <div class="payroll-form-grid">
+                        <div class="payroll-field">
+                            <label>รหัสพนักงาน</label>
+                            <input type="text" id="empCode" placeholder="ว่างไว้เพื่อรันอัตโนมัติ (EMP-0001)">
+                        </div>
+                        <div class="payroll-field">
+                            <label>คำนำหน้า (ไทย)</label>
+                            <select id="empPrefixTh">
+                                <option value="นาย">นาย</option>
+                                <option value="นาง">นาง</option>
+                                <option value="นางสาว">นางสาว</option>
+                            </select>
+                        </div>
+                        <div class="payroll-field">
+                            <label>ชื่อพนักงาน * (ไทย)</label>
+                            <input type="text" id="empFirstNameTh" required placeholder="ชื่อจริง">
+                        </div>
+                        <div class="payroll-field">
+                            <label>นามสกุล (ไทย)</label>
+                            <input type="text" id="empLastNameTh" placeholder="นามสกุล">
+                        </div>
+                        <div class="payroll-field">
+                            <label>ชื่อเล่น</label>
+                            <input type="text" id="empNicknameTh" placeholder="ชื่อเล่น">
+                        </div>
+                        <div class="payroll-field">
+                            <label>คำนำหน้า / ชื่อ (EN)</label>
+                            <div style="display:flex;gap:6px;">
+                                <select id="empPrefixEn" style="width:82px;">
+                                    <option value="Mr.">Mr.</option>
+                                    <option value="Mrs.">Mrs.</option>
+                                    <option value="Ms.">Ms.</option>
+                                </select>
+                                <input type="text" id="empFirstNameEn" placeholder="First Name">
+                            </div>
+                        </div>
+                        <div class="payroll-field">
+                            <label>นามสกุล (EN)</label>
+                            <input type="text" id="empLastNameEn" placeholder="Last Name">
+                        </div>
+                        <div class="payroll-field">
+                            <label>เลขบัตรประชาชน (13 หลัก)</label>
+                            <input type="text" id="empIdCard" maxlength="17" placeholder="x-xxxx-xxxxx-xx-x">
+                        </div>
+                        <div class="payroll-field">
+                            <label>สัญชาติ / ภาษาเอกสาร</label>
+                            <div style="display:flex;gap:6px;">
+                                <input type="text" id="empNationality" value="ไทย">
+                                <select id="empDocLang" style="width:95px;">
+                                    <option value="TH">ไทย</option>
+                                    <option value="EN">อังกฤษ</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="payroll-section-divider"><h4>ข้อมูลการติดต่อ &amp; ที่อยู่</h4></div>
+                    <div class="payroll-form-grid">
+                        <div class="payroll-field">
+                            <label>เบอร์มือถือ</label>
+                            <input type="text" id="empPhone" placeholder="08x-xxx-xxxx">
+                        </div>
+                        <div class="payroll-field">
+                            <label>อีเมล (สำหรับส่งสลิปเงินเดือน)</label>
+                            <input type="email" id="empEmail" placeholder="name@company.co.th">
+                        </div>
+                        <div class="payroll-field">
+                            <label>Line ID</label>
+                            <input type="text" id="empLineId" placeholder="@lineid">
+                        </div>
+                        <div class="payroll-field">
+                            <label>ผู้ติดต่อฉุกเฉิน / เบอร์โทร</label>
+                            <input type="text" id="empEmergency" placeholder="ชื่อผู้ติดต่อฉุกเฉิน">
+                        </div>
+                    </div>
+                    <div class="payroll-field" style="margin-top:10px;">
+                        <label>ที่อยู่ปัจจุบัน / ที่อยู่ตามบัตรประชาชน</label>
+                        <textarea id="empAddress" rows="2" placeholder="เลขที่ ถนน แขวง/ตำบล เขต/อำเภอ จังหวัด รหัสไปรษณีย์"></textarea>
+                    </div>
+
+                    <div class="payroll-section-divider"><h4>ข้อมูลการจ้างงาน</h4></div>
+                    <div class="payroll-form-grid">
+                        <div class="payroll-field">
+                            <label>แผนก</label>
+                            <input type="text" id="empDepartment" list="deptSuggestions" value="จัดการทั่วไป" placeholder="เช่น จัดการทั่วไป">
+                            <datalist id="deptSuggestions">
+                                <option value="จัดการทั่วไป"></option>
+                                <option value="ฝ่ายขาย"></option>
+                                <option value="ฝ่ายจัดซื้อ"></option>
+                                <option value="บัญชีและการเงิน"></option>
+                                <option value="ฝ่ายผลิตและจัดส่ง"></option>
+                            </datalist>
+                        </div>
+                        <div class="payroll-field">
+                            <label>ตำแหน่ง</label>
+                            <input type="text" id="empPosition" placeholder="เช่น Managing Director, พนักงานขาย">
+                        </div>
+                        <div class="payroll-field">
+                            <label>วันที่จ้างงาน</label>
+                            <input type="date" id="empHireDate" onchange="calcProbationEnd()">
+                        </div>
+                        <div class="payroll-field">
+                            <label>ทดลองงาน (วัน) / วันผ่านโปร</label>
+                            <div style="display:flex;gap:6px;">
+                                <input type="number" id="empProbationDays" value="90" min="0" style="width:82px;" oninput="calcProbationEnd()">
+                                <input type="date" id="empProbationEnd">
+                            </div>
+                        </div>
+                        <div class="payroll-field">
+                            <label>สถานะพนักงาน</label>
+                            <select id="empStatus">
+                                <option value="ACTIVE">พนักงาน</option>
+                                <option value="PROBATION">ทดลองงาน</option>
+                                <option value="WAITING">รอเริ่มงาน</option>
+                                <option value="RESIGNED">พ้นสภาพ</option>
+                            </select>
+                        </div>
+                        <div class="payroll-field">
+                            <label>วันเกิด</label>
+                            <input type="date" id="empBirthDate">
+                        </div>
+                    </div>
+
+                    <div class="payroll-section-divider"><h4>ข้อมูลเงินเดือน ประกันสังคม และภาษี</h4></div>
+                    <div class="payroll-form-grid">
+                        <div class="payroll-field">
+                            <label>ประเภทพนักงาน</label>
+                            <select id="empType">
+                                <option value="MONTHLY">พนักงานรายเดือน</option>
+                                <option value="DAILY">พนักงานรายวัน</option>
+                            </select>
+                        </div>
+                        <div class="payroll-field">
+                            <label>เงินเดือน / ค่าจ้างฐาน (บาท)</label>
+                            <input type="number" id="empBaseSalary" step="0.01" min="0" value="0" oninput="recalcEmpTaxAndSso()">
+                        </div>
+                        <div class="payroll-field">
+                            <label>สิทธิ์ประกันสังคม</label>
+                            <select id="empSsoEnrolled" onchange="recalcEmpTaxAndSso()">
+                                <option value="1">ขึ้นสิทธิ์ประกันสังคม</option>
+                                <option value="0">ไม่ขึ้นสิทธิ์</option>
+                            </select>
+                        </div>
+                        <div class="payroll-field">
+                            <label>ประกันสังคม/เดือน (บาท)</label>
+                            <input type="number" id="empSsoFixed" step="1" min="0" placeholder="คำนวณอัตโนมัติ" oninput="recalcEmpTaxAndSso()">
+                        </div>
+                        <div class="payroll-field">
+                            <label>เงื่อนไขการหักภาษี</label>
+                            <select id="empWhtCondition">
+                                <option value="1">หัก ณ ที่จ่าย (1)</option>
+                                <option value="2">ออกให้ตลอดไป (2)</option>
+                                <option value="3">ออกให้ครั้งเดียว (3)</option>
+                            </select>
+                        </div>
+                        <div class="payroll-field">
+                            <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;white-space:nowrap;">
+                                <span>ภาษีหัก ณ ที่จ่าย/เดือน</span>
+                                <label style="display:inline-flex;align-items:center;gap:5px;font-weight:500;font-size:11.5px;margin:0;cursor:pointer;white-space:nowrap;">
+                                    <input type="checkbox" id="empWhtAuto" checked onchange="recalcEmpTaxAndSso()"> คำนวณอัตโนมัติ
+                                </label>
+                            </label>
+                            <input type="number" id="empWhtMonthly" step="0.01" min="0" value="0">
+                        </div>
+                    </div>
+
+                    <div class="tax-calc-box" id="empTaxBreakdownBox" style="margin-top:10px;">
+                        <div>เงินได้ทั้งปี: <strong id="txAnnual">฿ 0.00</strong></div>
+                        <div>หักค่าใช้จ่าย (50% สูงสุด 100,000): <strong id="txExpense">฿ 0.00</strong></div>
+                        <div>ลดหย่อนส่วนตัว + ปกส.ทั้งปี: <strong id="txAllow">฿ 60,000.00</strong></div>
+                        <div>เงินได้สุทธิที่ต้องเสียภาษี: <strong id="txNet">฿ 0.00</strong></div>
+                    </div>
+
+                    <div class="payroll-section-divider"><h4>ข้อมูลการชำระเงินเดือน</h4></div>
+                    <div class="payroll-form-grid">
+                        <div class="payroll-field">
+                            <label>ช่องทางรับชำระ</label>
+                            <select id="empPayChannel">
+                                <option value="TRANSFER">โอนเงิน (ธนาคาร)</option>
+                                <option value="CASH">เงินสด</option>
+                            </select>
+                        </div>
+                        <div class="payroll-field">
+                            <label>ธนาคาร</label>
+                            <select id="empBankName">
+                                <option value="">-- เลือกธนาคาร --</option>
+                                <option value="ธ.ไทยพาณิชย์">ธ.ไทยพาณิชย์ (SCB)</option>
+                                <option value="ธ.กสิกรไทย">ธ.กสิกรไทย (KBANK)</option>
+                                <option value="ธ.กรุงเทพ">ธ.กรุงเทพ (BBL)</option>
+                                <option value="ธ.กรุงไทย">ธ.กรุงไทย (KTB)</option>
+                                <option value="ธ.กรุงศรีอยุธยา">ธ.กรุงศรีอยุธยา (BAY)</option>
+                                <option value="ธ.ทหารไทยธนชาต">ธ.ทหารไทยธนชาต (TTB)</option>
+                                <option value="ธ.ออมสิน">ธ.ออมสิน (GSB)</option>
+                                <option value="ธ.ยูโอบี">ธ.ยูโอบี (UOB)</option>
+                                <option value="อื่นๆ">อื่นๆ</option>
+                            </select>
+                        </div>
+                        <div class="payroll-field">
+                            <label>เลขที่บัญชี</label>
+                            <input type="text" id="empBankAccNo" placeholder="xxx-x-xxxxx-x">
+                        </div>
+                        <div class="payroll-field">
+                            <label>ประเภทบัญชี</label>
+                            <select id="empBankAccType">
+                                <option value="SAVINGS">ออมทรัพย์</option>
+                                <option value="CURRENT">กระแสรายวัน</option>
+                            </select>
+                        </div>
+                        <div class="payroll-field">
+                            <label>สาขาธนาคาร</label>
+                            <input type="text" id="empBankBranch" placeholder="สาขาธนาคาร">
+                        </div>
+                    </div>
+
+                    <div class="payroll-field" style="margin-top:12px;">
+                        <label>โน้ตเพิ่มเติม</label>
+                        <textarea id="empNotes" rows="2" placeholder="บันทึกเพิ่มเติมเกี่ยวกับพนักงาน..."></textarea>
+                    </div>
+                </form>
+            </div>
+
+            <div class="modal-footer" style="padding:14px 24px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;justify-content:flex-end;gap:10px;margin:0;">
+                <button type="button" class="btn-secondary" onclick="closeEmployeeModal()" style="height:38px;padding:0 18px;border-radius:8px;cursor:pointer;">ยกเลิก</button>
+                <button type="button" class="btn-primary" onclick="submitEmployeeForm()" style="height:38px;padding:0 22px;border-radius:8px;font-weight:600;cursor:pointer;">บันทึกข้อมูลพนักงาน</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="../assets/js/modules/doc-toast.js"></script>
+    <script src="../assets/js/theme-manager.js"></script>
+    <script src="../assets/js/auth-guard.js"></script>
+    <script src="/assets/js/global-navbar.js"></script>
+    <script src="../assets/js/payroll-employees.js"></script>
+</body>
+</html>

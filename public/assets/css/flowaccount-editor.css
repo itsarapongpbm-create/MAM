@@ -1,0 +1,511 @@
+/**
+ * FlowAccount Advance — Pixel-Accurate Create/Edit Document Form Theme
+ * Matches advance.flowaccount.com Create Document layout across all document types
+ * (QT, BN, INV, RE, CS, CN, DN, PO, EXP)
+ */
+
+body.editor-page.fa-skin {
+    background: #f2f5f8 !important;
+    font-family: 'Prompt', 'Inter', sans-serif !important;
+    color: #1e293b;
+}
+
+/* ================= Top Sticky FlowAccount Header ================= */
+body.editor-page.fa-skin .editor-toolbar {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 300 !important;
+    background: #ffffff !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    padding: 12px 28px !important;
+    height: auto !important;
+    min-height: 68px;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04) !important;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.fa-toolbar-title-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.fa-toolbar-sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #334155;
+}
+.fa-toolbar-docnum-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.fa-toolbar-docnum {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--primary-color, #7D0A0A);
+    letter-spacing: 0.2px;
+    font-family: 'Inter', 'Prompt', sans-serif;
+    line-height: 1.15;
+}
+.fa-toolbar-icon-btn {
+    background: none;
+    border: none;
+    color: #475569;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s, color 0.15s;
+}
+.fa-toolbar-icon-btn:hover {
+    background: var(--primary-light, rgba(125, 10, 10, 0.08));
+    color: var(--primary-color, #7D0A0A);
+}
+
+body.editor-page.fa-skin .btn-fa-close-win {
+    background: #ffffff !important;
+    color: #334155 !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    padding: 8px 18px !important;
+    font-size: 13.5px !important;
+    font-weight: 500 !important;
+    text-decoration: none !important;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+body.editor-page.fa-skin .btn-fa-close-win:hover {
+    background: #f8fafc !important;
+    border-color: #94a3b8 !important;
+}
+
+body.editor-page.fa-skin .btn-save-draft {
+    background: #ffffff !important;
+    color: #475569 !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    padding: 8px 16px !important;
+    font-size: 13.5px !important;
+    font-weight: 500 !important;
+}
+body.editor-page.fa-skin .btn-save-draft:hover {
+    background: #f8fafc !important;
+}
+
+body.editor-page.fa-skin .btn-save-approve {
+    background: var(--primary-color, #7D0A0A) !important;
+    border: 1px solid var(--primary-color, #7D0A0A) !important;
+    color: #ffffff !important;
+    border-radius: 6px !important;
+    padding: 8px 22px !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    box-shadow: 0 2px 6px rgba(125, 10, 10, 0.22) !important;
+}
+body.editor-page.fa-skin .btn-save-approve:hover {
+    background: var(--primary-hover, #620808) !important;
+}
+
+/* ================= Main Wide FlowAccount Card ================= */
+body.editor-page.fa-skin .canvas-wrapper {
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    padding: 20px 20px 56px !important;
+    gap: 18px !important;
+}
+
+body.editor-page.fa-skin .paper-canvas {
+    position: relative !important;
+    z-index: 1 !important;
+    width: 100% !important;
+    max-width: 1120px !important;
+    min-height: auto !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+    padding: 24px 32px 30px !important;
+}
+
+/* Hide legacy A4 letterhead & old customer wrapper inside form mode */
+body.editor-page.fa-skin .paper-header,
+body.editor-page.fa-skin .customer-info-section,
+body.editor-page.fa-skin .fa-entry-strip,
+body.editor-page.fa-skin .signatures-section {
+    display: none !important;
+}
+
+/* ================= FlowAccount Upper 2-Column Grid ================= */
+.fa-form-top {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 32px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.fa-form-col-left {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.fa-field-heading {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #1e293b;
+    margin-bottom: 4px;
+}
+
+.fa-cust-select-box {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 3px 10px;
+    background: #ffffff;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+}
+.fa-cust-select-box:focus-within {
+    border-color: var(--primary-color, #7D0A0A);
+    box-shadow: 0 0 0 2px var(--primary-light, rgba(125, 10, 10, 0.12));
+}
+.fa-cust-select-box .customer-dropdown-wrap {
+    width: 100%;
+}
+.fa-cust-select-box .customer-search-input {
+    font-size: 13.5px !important;
+    font-weight: 500 !important;
+    color: #0f172a !important;
+}
+
+/* Connected Address / Tax / Branch Stack (exact FlowAccount look) */
+.fa-address-stack {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #ffffff;
+}
+.fa-address-stack textarea {
+    width: 100% !important;
+    min-height: 76px !important;
+    border: none !important;
+    padding: 9px 12px !important;
+    font-size: 13px !important;
+    resize: vertical;
+    display: block;
+    box-sizing: border-box;
+    outline: none;
+}
+.fa-address-stack-row {
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+}
+.fa-address-stack-row input {
+    width: 100% !important;
+    height: 35px !important;
+    border: none !important;
+    padding: 0 12px !important;
+    font-size: 13px !important;
+    background: transparent !important;
+    box-sizing: border-box;
+    outline: none;
+}
+.fa-address-stack-row.two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+.fa-address-stack-row.two-col > *:last-child {
+    border-left: 1px solid #e2e8f0;
+}
+
+/* Right Column: Action Icons + Big Total + Metadata Stack */
+.fa-form-col-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.fa-card-action-icons {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 12px;
+}
+.fa-card-icon-btn {
+    background: none;
+    border: none;
+    color: #475569;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    font-family: inherit;
+    font-size: 11px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    text-decoration: none;
+    transition: color 0.15s, background 0.15s;
+}
+.fa-card-icon-btn:hover {
+    color: var(--primary-color, #7D0A0A);
+    background: var(--primary-light, rgba(125, 10, 10, 0.08));
+}
+
+.fa-big-total-block {
+    width: 100%;
+    max-width: 380px;
+    margin-bottom: 12px;
+}
+.fa-big-total-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 2px;
+}
+.fa-big-total-num {
+    font-size: 30px;
+    font-weight: 600;
+    color: var(--primary-color, #7D0A0A);
+    font-family: 'Inter', sans-serif;
+    line-height: 1.15;
+}
+
+.fa-meta-rows {
+    width: 100%;
+    max-width: 380px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+.fa-meta-row {
+    display: grid;
+    grid-template-columns: 112px 1fr;
+    align-items: center;
+    gap: 10px;
+}
+.fa-meta-row label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #334155;
+    text-align: left;
+}
+.fa-meta-row .meta-field-input,
+.fa-meta-row select,
+.fa-meta-row input[type="text"],
+.fa-meta-row input[type="date"] {
+    width: 100% !important;
+    max-width: none !important;
+    height: 34px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 5px !important;
+    padding: 0 10px !important;
+    font-size: 13px !important;
+    background: #ffffff !important;
+    box-sizing: border-box;
+    text-align: left !important;
+}
+.fa-meta-row .date-picker-input-wrap {
+    width: 100% !important;
+}
+.fa-meta-row .mam-select-wrap {
+    width: 100% !important;
+    max-width: none !important;
+}
+
+/* ================= FlowAccount Middle Metadata Bar ================= */
+.fa-mid-meta-grid {
+    padding: 14px 0 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.fa-mid-row-3 {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr;
+    gap: 16px;
+    align-items: center;
+}
+.fa-mid-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.fa-mid-field label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #334155;
+    white-space: nowrap;
+}
+.fa-mid-field input,
+.fa-mid-field select {
+    flex: 1;
+    height: 34px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 5px !important;
+    padding: 0 10px !important;
+    font-size: 13px !important;
+    background: #ffffff !important;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+.fa-mid-row-2 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+/* ================= MAM Theme Table Header ================= */
+body.editor-page.fa-skin .items-table {
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    border-radius: 6px;
+    overflow: visible;
+}
+body.editor-page.fa-skin .items-table thead tr {
+    background: var(--primary-color, #7D0A0A) !important;
+}
+body.editor-page.fa-skin .items-table thead th {
+    background: var(--primary-color, #7D0A0A) !important;
+    color: #ffffff !important;
+    font-weight: 500 !important;
+    font-size: 13px !important;
+    padding: 10px 10px !important;
+    border: none !important;
+}
+body.editor-page.fa-skin .items-table thead th:first-child {
+    border-radius: 6px 0 0 0;
+}
+body.editor-page.fa-skin .items-table thead th:last-child {
+    border-radius: 0 6px 0 0;
+}
+body.editor-page.fa-skin .items-table tbody tr {
+    border-bottom: 1px solid #e2e8f0;
+}
+body.editor-page.fa-skin .items-table tbody td {
+    padding: 10px 8px !important;
+    border-bottom: 1px solid #e5e7eb !important;
+    vertical-align: top;
+}
+
+body.editor-page.fa-skin .btn-add-item {
+    background: #ffffff !important;
+    color: var(--primary-color, #7D0A0A) !important;
+    border: 1px solid var(--primary-light-border, rgba(125, 10, 10, 0.35)) !important;
+    border-radius: 6px !important;
+    padding: 7px 14px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+}
+body.editor-page.fa-skin .btn-add-item:hover {
+    background: var(--primary-light, rgba(125, 10, 10, 0.08)) !important;
+    border-color: var(--primary-color, #7D0A0A) !important;
+}
+
+/* ================= FlowAccount Bottom Summary & Notes ================= */
+body.editor-page.fa-skin .summary-section {
+    display: grid !important;
+    grid-template-columns: 1.35fr 1fr !important;
+    gap: 32px !important;
+    margin-top: 22px !important;
+    padding-top: 10px !important;
+    border-top: none !important;
+}
+
+body.editor-page.fa-skin .additional-info-block {
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+}
+body.editor-page.fa-skin .info-tab-bar {
+    display: none !important;
+}
+body.editor-page.fa-skin .info-options-bar {
+    padding: 0 0 12px 0 !important;
+    border: none !important;
+    display: flex;
+    gap: 18px;
+    align-items: center;
+}
+body.editor-page.fa-skin .note-label {
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: #1e293b !important;
+    margin-bottom: 6px !important;
+    display: block;
+}
+body.editor-page.fa-skin .note-textarea {
+    min-height: 140px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    padding: 10px 12px !important;
+    font-size: 12.5px !important;
+    line-height: 1.55 !important;
+}
+
+body.editor-page.fa-skin .calculation-block {
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+}
+body.editor-page.fa-skin .calc-label,
+body.editor-page.fa-skin .calc-check-text,
+body.editor-page.fa-skin .net-total-title {
+    color: var(--primary-color, #7D0A0A) !important;
+    font-weight: 500 !important;
+    font-size: 13.5px !important;
+}
+body.editor-page.fa-skin .calc-row.grand-total {
+    background: transparent !important;
+    border-top: 1px solid #e2e8f0 !important;
+    padding: 10px 0 4px !important;
+    margin-top: 6px !important;
+}
+body.editor-page.fa-skin .net-total-amt {
+    color: #0f172a !important;
+    font-size: 18px !important;
+    font-weight: 700 !important;
+}
+body.editor-page.fa-skin .thai-baht-text-wrap {
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 6px !important;
+    padding: 6px 10px !important;
+    color: #475569 !important;
+    font-size: 12.5px !important;
+    margin-top: 6px;
+}
+
+/* Bottom Attachments & Payment Cards aligned to 1120px */
+body.editor-page.fa-skin #faEditorBottomPanels {
+    max-width: 1120px !important;
+    width: 100% !important;
+}
+body.editor-page.fa-skin #faAttachmentsCard {
+    border: 1px dashed #cbd5e1 !important;
+    background: #ffffff !important;
+}
+
+@media (max-width: 900px) {
+    .fa-form-top,
+    .fa-mid-row-3,
+    body.editor-page.fa-skin .summary-section {
+        grid-template-columns: 1fr !important;
+    }
+    .fa-form-col-right { align-items: stretch; }
+    .fa-big-total-block, .fa-meta-rows { max-width: none; }
+}

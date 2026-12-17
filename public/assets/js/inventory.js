@@ -12,6 +12,9 @@ let currentStockCardProduct = null;
 let currentStockCardList = [];
 let currentPage = 1;
 let rowsPerPage = 50;
+let currentCategoryPill = 'ALL';
+let inventoryPaginationMeta = { page: 1, limit: 50, total: 0, totalPages: 1 };
+let activeInventoryAbort = null;
 
 document.addEventListener('DOMContentLoaded', () => {
     initInventory();
@@ -54,7 +57,7 @@ function setupEventListeners() {
                 if (movFilters) movFilters.style.display = 'none';
                 if (invTable) invTable.style.display = 'block';
                 if (movTable) movTable.style.display = 'none';
-                renderInventoryTable();
+                fetchInventory();
             }
         });
     });
@@ -66,7 +69,7 @@ function setupEventListeners() {
             const val = e.target.value;
             rowsPerPage = val === 'ALL' ? 'ALL' : parseInt(val, 10);
             currentPage = 1;
-            renderInventoryTable();
+            fetchInventory();
         });
     }
 
@@ -75,16 +78,17 @@ function setupEventListeners() {
     if (searchInput) {
         searchInput.addEventListener('input', debounce(() => {
             currentPage = 1;
-            if (currentTab !== 'MOVEMENTS') renderInventoryTable();
-        }, 250));
+            if (currentTab !== 'MOVEMENTS') fetchInventory();
+        }, 300));
     }
 
     const catFilter = document.getElementById('inventoryCategoryFilter');
     if (catFilter) {
         catFilter.addEventListener('change', () => {
             currentPage = 1;
+            currentCategoryPill = catFilter.value;
             syncPillsWithCategory(catFilter.value);
-            if (currentTab !== 'MOVEMENTS') renderInventoryTable();
+            if (currentTab !== 'MOVEMENTS') fetchInventory();
         });
     }
 
@@ -92,10 +96,13 @@ function setupEventListeners() {
     document.querySelectorAll('.cat-pill').forEach(pill => {
         pill.addEventListener('click', (e) => {
             const cat = e.currentTarget.getAttribute('data-cat') || 'ALL';
-            if (catFilter) catFilter.value = cat;
+            currentCategoryPill = cat;
+            if (catFilter) {
+                catFilter.value = (cat === 'GENERAL_OR_SERVICE') ? 'ALL' : cat;
+            }
             syncPillsWithCategory(cat);
             currentPage = 1;
-            if (currentTab !== 'MOVEMENTS') renderInventoryTable();
+            if (currentTab !== 'MOVEMENTS') fetchInventory();
         });
     });
 
@@ -140,14 +147,6 @@ function setupEventListeners() {
     const costInput = document.getElementById('productCostPriceInput');
     if (priceInput) priceInput.addEventListener('input', updateMarginPreview);
     if (costInput) costInput.addEventListener('input', updateMarginPreview);
-
-    const imgUrlInput = document.getElementById('productImageUrlInput');
-    if (imgUrlInput) {
-        imgUrlInput.addEventListener('input', () => {
-            const thumb = document.getElementById('productImagePreviewThumb');
-            if (thumb) thumb.src = imgUrlInput.value || 'https://placehold.co/44x44?text=Img';
-        });
-    }
 
     // 6. Stock Adjust Modal Form
     const adjustForm = document.getElementById('stockAdjustForm');
@@ -261,6 +260,10 @@ async function loadCategories() {
 }
 
 async function fetchInventory() {
+    if (activeInventoryAbort) activeInventoryAbort.abort();
+    activeInventoryAbort = new AbortController();
+    const signal = activeInventoryAbort.signal;
+
     const tbody = document.getElementById('inventoryTableBody');
     if (tbody) {
         tbody.innerHTML = `
@@ -273,16 +276,42 @@ async function fetchInventory() {
         `;
     }
 
-    try {
-        const res = await fetch('/api/inventory?scope=RAW');
-        if (!res.ok) throw new Error('ไม่สามารถโหลดข้อมูลสินค้าได้');
-        allInventory = await res.json();
+    const searchTerm = (document.getElementById('searchInventoryInput')?.value || '').trim();
+    const selectedCat = currentCategoryPill === 'GENERAL_OR_SERVICE'
+        ? 'GENERAL_OR_SERVICE'
+        : (document.getElementById('inventoryCategoryFilter')?.value || 'ALL');
 
-        // Update Category Pill Numbers
-        updatePillCounts();
+    const params = new URLSearchParams({ scope: 'RAW' });
+    if (rowsPerPage !== 'ALL') {
+        params.set('page', String(currentPage));
+        params.set('limit', String(rowsPerPage));
+        params.set('envelope', 'true');
+    }
+    if (currentTab && currentTab !== 'ALL' && currentTab !== 'MOVEMENTS') params.set('status', currentTab);
+    if (selectedCat && selectedCat !== 'ALL') params.set('category', selectedCat);
+    if (searchTerm) params.set('search', searchTerm);
+
+    try {
+        const res = await fetch(`/api/inventory?${params.toString()}`, { signal });
+        if (!res.ok) throw new Error('ไม่สามารถโหลดข้อมูลสินค้าได้');
+        const payload = await res.json();
+        const rows = Array.isArray(payload) ? payload : (payload.data || []);
+        const pg = payload.pagination || { page: 1, limit: rows.length || 50, total: rows.length, totalPages: 1 };
+        if (rowsPerPage !== 'ALL' && pg.total > 0 && currentPage > pg.totalPages) {
+            currentPage = pg.totalPages;
+            return fetchInventory();
+        }
+        allInventory = rows;
+        inventoryPaginationMeta = pg;
+
+        // Update Category Pill Numbers only when unfiltered
+        if (currentTab === 'ALL' && selectedCat === 'ALL' && !searchTerm && rowsPerPage === 'ALL') {
+            updatePillCounts();
+        }
 
         renderInventoryTable();
     } catch (err) {
+        if (err && err.name === 'AbortError') return;
         console.error('Error loading inventory:', err);
         if (tbody) {
             tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 30px; color: #ef4444;">เกิดข้อผิดพลาด: ${escapeHtml(err.message)}</td></tr>`;
@@ -295,16 +324,22 @@ function updatePillCounts() {
     const countSnk = allInventory.filter(p => p.category === 'ขนมและของทานเล่น').length;
     const countBag = allInventory.filter(p => p.category === 'แบบกระเป๋าและกระเช้า').length;
     const countPrm = allInventory.filter(p => p.category === 'สินค้าพรีเมียมและแก้วน้ำ').length;
+    const countOther = allInventory.filter(p =>
+        p.type === 'SERVICE' ||
+        !['ขนมและของทานเล่น', 'แบบกระเป๋าและกระเช้า', 'สินค้าพรีเมียมและแก้วน้ำ'].includes(p.category)
+    ).length;
 
     const elAll = document.getElementById('catPillAll');
     const elSnk = document.getElementById('catPillSnk');
     const elBag = document.getElementById('catPillBag');
     const elPrm = document.getElementById('catPillPrm');
+    const elOther = document.getElementById('catPillOther');
 
     if (elAll) elAll.textContent = countAll;
     if (elSnk) elSnk.textContent = countSnk;
     if (elBag) elBag.textContent = countBag;
     if (elPrm) elPrm.textContent = countPrm;
+    if (elOther) elOther.textContent = countOther;
 }
 
 function syncPillsWithCategory(cat) {
@@ -328,7 +363,12 @@ function getFilteredInventory() {
 
     return allInventory.filter(p => {
         if (currentTab !== 'ALL' && p.stock_status !== currentTab) return false;
-        if (selectedCat !== 'ALL' && p.category !== selectedCat) return false;
+        if (currentCategoryPill === 'GENERAL_OR_SERVICE') {
+            const isOther = p.type === 'SERVICE' || !['ขนมและของทานเล่น', 'แบบกระเป๋าและกระเช้า', 'สินค้าพรีเมียมและแก้วน้ำ'].includes(p.category);
+            if (!isOther) return false;
+        } else if (selectedCat !== 'ALL' && p.category !== selectedCat) {
+            return false;
+        }
 
         if (searchTerm) {
             const name = (p.name || '').toLowerCase();
@@ -346,10 +386,10 @@ function renderInventoryTable() {
     const paginationFooter = document.getElementById('inventoryPaginationFooter');
     if (!tbody) return;
 
-    const filtered = getFilteredInventory();
-    const totalItems = filtered.length;
+    const displayList = allInventory;
+    const totalItems = Number(inventoryPaginationMeta.total) || displayList.length;
 
-    if (totalItems === 0) {
+    if (displayList.length === 0) {
         tbody.innerHTML = `
             <tr>
                 <td colspan="8" style="text-align: center; padding: 48px; color: #94a3b8;">
@@ -367,40 +407,59 @@ function renderInventoryTable() {
 
     if (paginationFooter) paginationFooter.style.display = 'flex';
 
-    // Calculate pagination slice
-    const perPage = rowsPerPage === 'ALL' ? totalItems : rowsPerPage;
-    const totalPages = Math.ceil(totalItems / perPage);
-    if (currentPage > totalPages) currentPage = Math.max(1, totalPages);
+    // Server-side pagination metadata
+    const perPage = rowsPerPage === 'ALL' ? totalItems : (Number(inventoryPaginationMeta.limit) || rowsPerPage);
+    const totalPages = rowsPerPage === 'ALL' ? 1 : (Number(inventoryPaginationMeta.totalPages) || 1);
+    const activePage = rowsPerPage === 'ALL' ? 1 : (Number(inventoryPaginationMeta.page) || currentPage);
 
-    const startIndex = (currentPage - 1) * perPage;
-    const endIndex = Math.min(startIndex + perPage, totalItems);
-    const displayList = rowsPerPage === 'ALL' ? filtered : filtered.slice(startIndex, endIndex);
+    const startIndex = (activePage - 1) * perPage;
+    const endIndex = Math.min(startIndex + displayList.length, totalItems);
 
     // Update pagination info text
     const infoText = document.getElementById('paginationInfoText');
     if (infoText) {
-        infoText.textContent = `แสดง ${startIndex + 1} - ${endIndex} จากทั้งหมด ${totalItems} รายการ`;
+        infoText.textContent = `แสดง ${startIndex + 1} - ${endIndex} จากทั้งหมด ${totalItems} รายการ (หน้า ${activePage}/${totalPages})`;
     }
 
     // Render pagination buttons
     renderPaginationControls(totalPages);
 
     tbody.innerHTML = displayList.map((p, idx) => {
-        let statusBadge = `<span class="stock-status-badge stock-status-normal">พร้อมขาย (${p.quantity_on_hand} ${p.unit})</span>`;
-        if (p.stock_status === 'LOW_STOCK') {
-            statusBadge = `<span class="stock-status-badge stock-status-low">ใกล้หมด (${p.quantity_on_hand} ${p.unit})</span>`;
+        const isService = p.type === 'SERVICE';
+        let statusBadge = `<span class="stock-status-badge stock-status-normal">พร้อมขาย (${p.quantity_on_hand} ${escapeHtml(p.unit)})</span>`;
+        if (isService) {
+            statusBadge = `<span class="stock-status-badge stock-status-service">บริการ (ไม่นับสต็อก)</span>`;
+        } else if (p.stock_status === 'LOW_STOCK') {
+            statusBadge = `<span class="stock-status-badge stock-status-low">ใกล้หมด (${p.quantity_on_hand} ${escapeHtml(p.unit)})</span>`;
         } else if (p.stock_status === 'OUT_OF_STOCK') {
-            statusBadge = `<span class="stock-status-badge stock-status-out">สินค้าหมด (0 ${p.unit})</span>`;
+            statusBadge = `<span class="stock-status-badge stock-status-out">สินค้าหมด (0 ${escapeHtml(p.unit)})</span>`;
         }
 
-        const fallbackImg = 'https://images.unsplash.com/photo-1544197150-b99a580bb7a8?auto=format&fit=crop&w=400&q=80';
-        const displayImg = p.image_url || fallbackImg;
+        const hasImg = !!(p.image_url && String(p.image_url).trim());
+        const thumbHtml = hasImg
+            ? `<img src="${escapeHtml(p.image_url)}" class="product-img-thumb" alt="${escapeHtml(p.name)}" onclick="openLightbox(${p.id})" onerror="this.onerror=null; this.src='/assets/images/products/product_placeholder.png';" title="คลิกเพื่อดูรูปขยาย">`
+            : `<div class="product-img-empty-box" title="${isService ? 'รายการบริการ' : 'ยังไม่มีรูปภาพ'}">${isService
+                ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>'
+                : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>'}</div>`;
+
         const isBottomRow = displayList.length >= 3 && idx >= displayList.length - 2;
+        const primaryActionBtn = isService
+            ? `<button class="btn-action-small" style="color: #0369a1; border: 1px solid #bae6fd; display: inline-flex; align-items: center; height: 28px; padding: 0 9px; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer; background: #ffffff; transition: all 0.15s;" onclick="openEditProductModal(${p.id})" title="แก้ไขข้อมูลบริการ">
+                    <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" fill="none" style="margin-right: 4px;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>แก้ไข
+               </button>`
+            : `<button class="btn-action-small" style="color: #7D0A0A; border: 1px solid #fca5a5; display: inline-flex; align-items: center; height: 28px; padding: 0 9px; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer; background: #ffffff; transition: all 0.15s;" onclick="openAdjustModal(${p.id})" title="ตรวจนับ / ปรับยอดสต็อก">
+                    <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" fill="none" style="margin-right: 4px;"><path d="M12 20v-6M6 20V10M18 20V4"></path></svg>ตรวจนับ
+               </button>`;
+
+        const stockQtyCell = isService
+            ? `<div style="color: #94a3b8; font-size: 13px;">—</div><div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">หน่วย: ${escapeHtml(p.unit || 'งาน')}</div>`
+            : `<div class="qty-badge">${p.quantity_on_hand} <small style="font-weight: normal; color: #64748b;">${escapeHtml(p.unit)}</small></div>
+               <div style="font-size: 11px; color: #64748b; margin-top: 2px;">มูลค่าทุน: ฿${formatNumber(p.stock_value)}</div>`;
 
         return `
             <tr>
                 <td style="width: 54px; text-align: center;">
-                    <img src="${escapeHtml(displayImg)}" class="product-img-thumb" alt="${escapeHtml(p.name)}" onclick="openLightbox(${p.id})" onerror="this.onerror=null; this.src='/assets/images/products/product_placeholder.png';" title="คลิกเพื่อดูรูปขยาย">
+                    ${thumbHtml}
                 </td>
                 <td style="font-weight: 700; color: #7D0A0A; white-space: nowrap; font-family: monospace; font-size: 13.5px;">
                     ${escapeHtml(p.code)}
@@ -414,27 +473,24 @@ function renderInventoryTable() {
                 </td>
                 <td style="text-align: right; font-weight: 700; color: #1e293b; white-space: nowrap;">
                     ฿ ${formatNumber(p.unit_price)}
-                    <div style="font-size: 11px; color: #64748b; font-weight: normal; margin-top: 2px;">ทุน: ฿${formatNumber(p.cost_price)}</div>
+                    <div style="font-size: 11px; color: #64748b; font-weight: normal; margin-top: 2px;">${p.cost_price > 0 ? `ทุน: ฿${formatNumber(p.cost_price)}` : (Number(p.vat_rate) === 0 ? 'ยกเว้น VAT' : 'VAT 7%')}</div>
                 </td>
                 <td style="text-align: right; white-space: nowrap;">
-                    <div class="qty-badge">${p.quantity_on_hand} <small style="font-weight: normal; color: #64748b;">${escapeHtml(p.unit)}</small></div>
-                    <div style="font-size: 11px; color: #64748b; margin-top: 2px;">มูลค่าทุน: ฿${formatNumber(p.stock_value)}</div>
+                    ${stockQtyCell}
                 </td>
                 <td style="text-align: center;">${statusBadge}</td>
                 <td style="text-align: center; white-space: nowrap;">
                     <div style="display: inline-flex; gap: 6px; align-items: center; justify-content: center;">
-                        <button class="btn-action-small" style="color: #7D0A0A; border: 1px solid #fca5a5; display: inline-flex; align-items: center; height: 28px; padding: 0 9px; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer; background: #ffffff; transition: all 0.15s;" onclick="openAdjustModal(${p.id})" title="ตรวจนับ / ปรับยอดสต็อก">
-                            <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" fill="none" style="margin-right: 4px;"><path d="M12 20v-6M6 20V10M18 20V4"></path></svg>ตรวจนับ
-                        </button>
+                        ${primaryActionBtn}
                         <div class="action-dropdown-container" style="position: relative; display: inline-block;">
                             <button type="button" class="btn-action-more" onclick="toggleInventoryActionMenu(this, event)" title="การดำเนินการเพิ่มเติม">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="2.5"></circle><circle cx="19" cy="12" r="2.5"></circle><circle cx="5" cy="12" r="2.5"></circle></svg>
                             </button>
                             <div class="action-menu-dropdown ${isBottomRow ? 'dropup' : ''}" style="display: none;">
-                                <button type="button" class="action-menu-item" onclick="viewStockCard(${p.id})">
+                                ${!isService ? `<button type="button" class="action-menu-item" onclick="viewStockCard(${p.id})">
                                     <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
                                     <span>ดู Stock Card</span>
-                                </button>
+                                </button>` : ''}
                                 <button type="button" class="action-menu-item" onclick="openEditProductModal(${p.id})">
                                     <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                                     <span>แก้ไขข้อมูล</span>
@@ -442,7 +498,7 @@ function renderInventoryTable() {
                                 <div class="action-menu-divider" style="height: 1px; background: #e2e8f0; margin: 4px 0;"></div>
                                 <button type="button" class="action-menu-item text-danger" onclick="deleteProductItem(${p.id}, '${escapeJs(p.name)}')" style="color: #dc2626;">
                                     <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                    <span>ลบสินค้า</span>
+                                    <span>ลบรายการ</span>
                                 </button>
                             </div>
                         </div>
@@ -484,7 +540,7 @@ function renderPaginationControls(totalPages) {
 
 window.goToPage = function(p) {
     currentPage = p;
-    renderInventoryTable();
+    fetchInventory();
     const tableWrapper = document.getElementById('inventoryTableWrapper');
     if (tableWrapper) {
         tableWrapper.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -577,10 +633,131 @@ function renderMovementsTable() {
 }
 
 // =========================================================================
-// Product Create / Edit Modal Handlers (Hamper Domain)
+// Product / Service Create & Edit Modal Handlers (Document-Ready)
 // =========================================================================
 
-let currentModalPrefix = 'SNK';
+let currentModalPrefix = 'PRD';
+
+const CATEGORY_PRESETS = {
+    'สินค้าทั่วไป': { prefix: 'PRD', unit: 'ชิ้น', type: 'PRODUCT' },
+    'ขนมและของทานเล่น': { prefix: 'SNK', unit: 'ซอง', type: 'PRODUCT' },
+    'แบบกระเป๋าและกระเช้า': { prefix: 'BAG', unit: 'ใบ', type: 'PRODUCT' },
+    'สินค้าพรีเมียมและแก้วน้ำ': { prefix: 'PRM', unit: 'อัน', type: 'PRODUCT' },
+    'งานบริการ': { prefix: 'SRV', unit: 'งาน', type: 'SERVICE' },
+    'ค่าจัดส่ง / ขนส่ง': { prefix: 'SRV', unit: 'ครั้ง', type: 'SERVICE' },
+    'งานออกแบบ / พิมพ์โลโก้': { prefix: 'SRV', unit: 'งาน', type: 'SERVICE' }
+};
+
+function populateModalCategories(itemType, selectedCategory) {
+    const sel = document.getElementById('productCategoryInput');
+    if (!sel) return;
+
+    const options = itemType === 'SERVICE'
+        ? [
+            { value: 'งานบริการ', label: 'งานบริการทั่วไป (SRV)' },
+            { value: 'ค่าจัดส่ง / ขนส่ง', label: 'ค่าจัดส่ง / ขนส่ง (SRV)' },
+            { value: 'งานออกแบบ / พิมพ์โลโก้', label: 'งานออกแบบ / พิมพ์โลโก้ (SRV)' }
+        ]
+        : [
+            { value: 'สินค้าทั่วไป', label: 'สินค้าทั่วไป (PRD)' },
+            { value: 'ขนมและของทานเล่น', label: 'ขนมและของทานเล่น (SNK)' },
+            { value: 'แบบกระเป๋าและกระเช้า', label: 'กระเป๋าและกระเช้า (BAG)' },
+            { value: 'สินค้าพรีเมียมและแก้วน้ำ', label: 'โบว์ / ของตกแต่ง (PRM)' }
+        ];
+
+    sel.innerHTML = options.map(o => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('');
+
+    if (selectedCategory) {
+        if (!options.some(o => o.value === selectedCategory)) {
+            const extra = document.createElement('option');
+            extra.value = selectedCategory;
+            extra.textContent = selectedCategory;
+            sel.appendChild(extra);
+        }
+        sel.value = selectedCategory;
+    }
+    if (typeof sel._mamSync === 'function') sel._mamSync();
+}
+
+function setCompactImagePreview(url, titleText, subText) {
+    const previewImg = document.getElementById('uploadPreviewImg');
+    const placeholder = document.getElementById('compactThumbPlaceholder');
+    const titleEl = document.getElementById('previewFileName');
+    const subEl = document.getElementById('previewFileSize');
+    const removeBtn = document.getElementById('btnRemoveCompactImg');
+    const uploadLabel = document.getElementById('btnUploadLabel');
+
+    if (url && String(url).trim()) {
+        if (previewImg) {
+            previewImg.src = url;
+            previewImg.style.display = 'block';
+        }
+        if (placeholder) placeholder.style.display = 'none';
+        if (titleEl) titleEl.textContent = titleText || 'แนบรูปภาพแล้ว';
+        if (subEl) {
+            subEl.textContent = subText || 'พร้อมแสดงในระบบสต็อกและแคตตาล็อก';
+            subEl.style.color = '#059669';
+        }
+        if (removeBtn) removeBtn.style.display = 'inline-flex';
+        if (uploadLabel) uploadLabel.textContent = 'เปลี่ยนรูป';
+    } else {
+        if (previewImg) {
+            previewImg.src = '';
+            previewImg.style.display = 'none';
+        }
+        if (placeholder) placeholder.style.display = 'block';
+        if (titleEl) titleEl.textContent = 'รูปภาพสินค้า (ไม่บังคับ)';
+        if (subEl) {
+            subEl.textContent = 'รองรับ JPG, PNG, WEBP หรือวางรูปด้วย Ctrl+V';
+            subEl.style.color = '#94a3b8';
+        }
+        if (removeBtn) removeBtn.style.display = 'none';
+        if (uploadLabel) uploadLabel.textContent = 'แนบรูป';
+    }
+}
+
+window.setModalItemType = async function(itemType, isEditInit = false) {
+    const normalized = itemType === 'SERVICE' ? 'SERVICE' : 'PRODUCT';
+    const typeInput = document.getElementById('productTypeInput');
+    if (typeInput) typeInput.value = normalized;
+
+    const btnProd = document.getElementById('btnTypeProduct');
+    const btnSvc = document.getElementById('btnTypeService');
+    if (btnProd) btnProd.classList.toggle('active', normalized === 'PRODUCT');
+    if (btnSvc) btnSvc.classList.toggle('active', normalized === 'SERVICE');
+
+    const stockSec = document.getElementById('productStockSection');
+    if (stockSec) stockSec.style.display = normalized === 'SERVICE' ? 'none' : 'grid';
+
+    const codeInput = document.getElementById('productCodeInput');
+    if (codeInput) codeInput.placeholder = normalized === 'SERVICE' ? 'SRV-001' : 'PRD-001';
+
+    if (!isEditInit) {
+        const defaultCat = normalized === 'SERVICE' ? 'งานบริการ' : 'สินค้าทั่วไป';
+        populateModalCategories(normalized, defaultCat);
+        const unitSelect = document.getElementById('productUnitSelect');
+        if (unitSelect) unitSelect.value = normalized === 'SERVICE' ? 'งาน' : 'ชิ้น';
+        currentModalPrefix = normalized === 'SERVICE' ? 'SRV' : 'PRD';
+        if (!document.getElementById('modalProductId')?.value) {
+            await autoSuggestSku(currentModalPrefix);
+        }
+    }
+};
+
+window.onModalCategoryChange = async function() {
+    const cat = document.getElementById('productCategoryInput')?.value || 'สินค้าทั่วไป';
+    const preset = CATEGORY_PRESETS[cat];
+    const isEditing = !!(document.getElementById('modalProductId')?.value);
+
+    if (preset) {
+        currentModalPrefix = preset.prefix;
+        if (!isEditing) {
+            const unitSelect = document.getElementById('productUnitSelect');
+            if (unitSelect && preset.unit) unitSelect.value = preset.unit;
+            await autoSuggestSku(preset.prefix);
+        }
+    }
+};
 
 window.openCreateProductModal = async function() {
     const modal = document.getElementById('productModal');
@@ -589,30 +766,33 @@ window.openCreateProductModal = async function() {
 
     form.reset();
     document.getElementById('modalProductId').value = '';
-    document.getElementById('productModalTitle').textContent = '+ เพิ่มวัตถุดิบใหม่เข้าคลัง (ขนม / โบว์ / ตะกร้า)';
-    document.getElementById('btnSubmitProduct').textContent = 'บันทึกวัตถุดิบใหม่';
+    document.getElementById('productModalTitle').textContent = 'เพิ่มสินค้า / บริการใหม่';
+    document.getElementById('btnSubmitProduct').textContent = 'บันทึกข้อมูล';
 
-    // Reset image upload dropzone
-    switchImageMode('upload');
-    removeUploadedImage();
+    const vatSel = document.getElementById('productVatSelect');
+    if (vatSel) vatSel.value = '7';
 
-    // Show category selector on create
-    const catWrap = document.getElementById('modalCategorySelectorWrap');
-    if (catWrap) catWrap.style.display = 'block';
+    const detailsEl = document.getElementById('modalOptionalDetails');
+    if (detailsEl) detailsEl.open = false;
 
-    // Show opening stock field on create
     const openingGroup = document.getElementById('openingStockGroup');
     if (openingGroup) openingGroup.style.display = 'block';
 
-    if (document.getElementById('productBrandInput')) {
-        document.getElementById('productBrandInput').value = '';
+    removeUploadedImage();
+
+    // Respect current category pill filter if user is browsing a specific hamper category
+    const activeFilter = document.getElementById('inventoryCategoryFilter')?.value || 'ALL';
+    if (['ขนมและของทานเล่น', 'แบบกระเป๋าและกระเช้า', 'สินค้าพรีเมียมและแก้วน้ำ'].includes(activeFilter)) {
+        await setModalItemType('PRODUCT', true);
+        populateModalCategories('PRODUCT', activeFilter);
+        await onModalCategoryChange();
+    } else {
+        await setModalItemType('PRODUCT', false);
     }
 
-    // Default to Snacks category
-    await selectModalCategory('ขนมและของทานเล่น', 'SNK');
     updateMarginPreview();
-
     modal.style.display = 'flex';
+    setTimeout(() => document.getElementById('productNameInput')?.focus(), 60);
 };
 
 window.openEditProductModal = function(productId) {
@@ -622,37 +802,45 @@ window.openEditProductModal = function(productId) {
     const modal = document.getElementById('productModal');
     if (!modal) return;
 
+    const itemType = product.type === 'SERVICE' ? 'SERVICE' : 'PRODUCT';
+
     document.getElementById('modalProductId').value = product.id;
-    document.getElementById('productModalTitle').textContent = `แก้ไขข้อมูลวัตถุดิบ: [${product.code}]`;
+    document.getElementById('productModalTitle').textContent = `แก้ไขรายการ: [${product.code}]`;
     document.getElementById('btnSubmitProduct').textContent = 'บันทึกการแก้ไข';
+
+    setModalItemType(itemType, true);
+    populateModalCategories(itemType, product.category || (itemType === 'SERVICE' ? 'งานบริการ' : 'สินค้าทั่วไป'));
 
     document.getElementById('productCodeInput').value = product.code || '';
     document.getElementById('productNameInput').value = product.name || '';
-    document.getElementById('productCategoryInput').value = product.category || 'ขนมและของทานเล่น';
-    document.getElementById('productUnitSelect').value = product.unit || 'ชิ้น';
+
+    const unitSelect = document.getElementById('productUnitSelect');
+    if (unitSelect) {
+        const unitVal = product.unit || (itemType === 'SERVICE' ? 'งาน' : 'ชิ้น');
+        const hasOption = Array.from(unitSelect.options).some(o => o.value === unitVal);
+        if (!hasOption) {
+            const opt = document.createElement('option');
+            opt.value = unitVal;
+            opt.textContent = unitVal;
+            unitSelect.appendChild(opt);
+        }
+        unitSelect.value = unitVal;
+    }
+
+    const vatSel = document.getElementById('productVatSelect');
+    if (vatSel) {
+        vatSel.value = Number(product.vat_rate) === 0 ? '0' : '7';
+    }
+
     document.getElementById('productUnitPriceInput').value = product.unit_price || 0;
-    document.getElementById('productCostPriceInput').value = product.cost_price || 0;
+    document.getElementById('productCostPriceInput').value = product.cost_price || '';
     document.getElementById('productMinStockInput').value = product.min_stock_level !== undefined ? product.min_stock_level : 5;
     document.getElementById('productImageUrlInput').value = product.image_url || '';
 
-    // Setup image dropzone with existing product image
     if (product.image_url) {
-        switchImageMode('upload');
-        const dropEmpty = document.getElementById('dropzoneEmpty');
-        const dropPreview = document.getElementById('dropzonePreview');
-        const dropLoading = document.getElementById('dropzoneLoading');
-        const uploadPreviewImg = document.getElementById('uploadPreviewImg');
-        const previewFileName = document.getElementById('previewFileName');
-        const previewFileSize = document.getElementById('previewFileSize');
-
-        if (dropEmpty) dropEmpty.style.display = 'none';
-        if (dropLoading) dropLoading.style.display = 'none';
-        if (dropPreview) dropPreview.style.display = 'flex';
-        if (uploadPreviewImg) uploadPreviewImg.src = product.image_url;
-        if (previewFileName) previewFileName.textContent = product.code ? `ภาพวัตถุดิบ [${product.code}]` : 'รูปภาพสินค้าปัจจุบัน';
-        if (previewFileSize) previewFileSize.textContent = 'มีรูปภาพในระบบแล้ว';
+        setCompactImagePreview(product.image_url, product.code ? `รูปภาพ [${product.code}]` : 'รูปภาพในระบบ', 'มีรูปภาพในระบบแล้ว');
     } else {
-        removeUploadedImage();
+        setCompactImagePreview('', '', '');
     }
 
     // Parse brand if formatted as [แบรนด์: XXX]
@@ -668,28 +856,16 @@ window.openEditProductModal = function(productId) {
     }
     document.getElementById('productDescInput').value = desc;
 
-    // Sync Category Button
-    let pfx = 'SNK';
-    if ((product.code || '').startsWith('BAG-') || (product.category || '').includes('กระเป๋า') || (product.category || '').includes('กระเช้า')) {
-        pfx = 'BAG';
-    } else if ((product.code || '').startsWith('PRM-') || (product.category || '').includes('พรีเมียม') || (product.category || '').includes('แก้ว') || (product.category || '').includes('โบว์')) {
-        pfx = 'PRM';
-    }
-    currentModalPrefix = pfx;
+    const detailsEl = document.getElementById('modalOptionalDetails');
+    if (detailsEl) detailsEl.open = !!brand;
 
-    const btnSnk = document.getElementById('btnCatSnk');
-    const btnBag = document.getElementById('btnCatBag');
-    const btnPrm = document.getElementById('btnCatPrm');
-    if (btnSnk) btnSnk.classList.toggle('active', pfx === 'SNK');
-    if (btnBag) btnBag.classList.toggle('active', pfx === 'BAG');
-    if (btnPrm) btnPrm.classList.toggle('active', pfx === 'PRM');
+    // Derive prefix for Auto button
+    const preset = CATEGORY_PRESETS[product.category];
+    currentModalPrefix = preset ? preset.prefix : (itemType === 'SERVICE' ? 'SRV' : 'PRD');
 
-    // Hide opening stock on edit (quantities should be adjusted via stock adjustment)
+    // Hide opening stock on edit (quantities adjusted via stock count)
     const openingGroup = document.getElementById('openingStockGroup');
     if (openingGroup) openingGroup.style.display = 'none';
-
-    const thumb = document.getElementById('productImagePreviewThumb');
-    if (thumb) thumb.src = product.image_url || 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=400&q=80';
 
     updateMarginPreview();
     modal.style.display = 'flex';
@@ -700,43 +876,12 @@ window.closeProductModal = function() {
     if (modal) modal.style.display = 'none';
 };
 
-window.selectModalCategory = async function(catName, prefix) {
-    currentModalPrefix = prefix;
-    const catInput = document.getElementById('productCategoryInput');
-    if (catInput) catInput.value = catName;
-
-    // Toggle button styles
-    const btnSnk = document.getElementById('btnCatSnk');
-    const btnBag = document.getElementById('btnCatBag');
-    const btnPrm = document.getElementById('btnCatPrm');
-
-    if (btnSnk) btnSnk.classList.toggle('active', prefix === 'SNK');
-    if (btnBag) btnBag.classList.toggle('active', prefix === 'BAG');
-    if (btnPrm) btnPrm.classList.toggle('active', prefix === 'PRM');
-
-    // Auto set typical unit
-    const unitSelect = document.getElementById('productUnitSelect');
-    if (unitSelect) {
-        if (prefix === 'BAG') unitSelect.value = 'ใบ';
-        else if (prefix === 'PRM') unitSelect.value = 'อัน';
-        else if (prefix === 'SNK') unitSelect.value = 'ซอง';
-    }
-
-    // Auto set typical image preset
-    if (prefix === 'BAG') applyImagePreset('basket');
-    else if (prefix === 'PRM') applyImagePreset('ribbon');
-    else applyImagePreset('cookies');
-
-    // Auto suggest SKU with prefix
-    await autoSuggestSku(prefix);
-};
-
 window.triggerAutoSuggestSku = async function() {
     await autoSuggestSku(currentModalPrefix);
 };
 
 window.autoSuggestSku = async function(prefix) {
-    const pfx = prefix || currentModalPrefix || 'SNK';
+    const pfx = prefix || currentModalPrefix || 'PRD';
     try {
         const res = await fetch(`/api/inventory/next-sku?prefix=${encodeURIComponent(pfx)}`);
         if (res.ok) {
@@ -756,7 +901,11 @@ window.applyMarkup = function(percent) {
 
     const cost = parseFloat(costInput.value) || 0;
     if (cost <= 0) {
-        alert('กรุณาระบุราคาทุนเฉลี่ยก่อนคำนวณราคาขาย');
+        if (typeof window.showToast === 'function') {
+            window.showToast({ type: 'warning', title: 'กรุณาระบุราคาทุนก่อน', message: 'ใส่ราคาทุนเพื่อคำนวณราคาขายอัตโนมัติ', duration: 2500 });
+        } else {
+            alert('กรุณาระบุราคาทุนก่อนคำนวณราคาขาย');
+        }
         costInput.focus();
         return;
     }
@@ -766,59 +915,9 @@ window.applyMarkup = function(percent) {
     updateMarginPreview();
 };
 
-window.applyImagePreset = function(type) {
-    const presets = {
-        cookies: 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=400&q=80',
-        chocolate: 'https://images.unsplash.com/photo-1549007994-cb92caebd54b?auto=format&fit=crop&w=400&q=80',
-        coffee: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=400&q=80',
-        basket: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=400&q=80',
-        bag: 'https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=400&q=80',
-        ribbon: 'https://images.unsplash.com/photo-1512909006721-3d6018887383?auto=format&fit=crop&w=400&q=80',
-        mug: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=400&q=80'
-    };
-
-    const url = presets[type] || presets.cookies;
-    const input = document.getElementById('productImageUrlInput');
-    const thumb = document.getElementById('productImagePreviewThumb');
-
-    if (input) input.value = url;
-    if (thumb) thumb.src = url;
-
-    // Also update dropzone preview
-    const uploadPreviewImg = document.getElementById('uploadPreviewImg');
-    const previewFileName = document.getElementById('previewFileName');
-    const previewFileSize = document.getElementById('previewFileSize');
-    const dropEmpty = document.getElementById('dropzoneEmpty');
-    const dropPreview = document.getElementById('dropzonePreview');
-    if (uploadPreviewImg) uploadPreviewImg.src = url;
-    if (previewFileName) previewFileName.textContent = `ภาพตัวอย่าง (${type})`;
-    if (previewFileSize) previewFileSize.textContent = 'เลือกจากภาพตัวอย่างสำเร็จรูป';
-    if (dropEmpty) dropEmpty.style.display = 'none';
-    if (dropPreview) dropPreview.style.display = 'flex';
-};
-
 // =========================================================================
-// Image Upload & Dropzone Management
+// Image Upload & Compact Preview Management
 // =========================================================================
-
-window.switchImageMode = function(mode) {
-    const tabUpload = document.getElementById('tabUploadFile');
-    const tabUrl = document.getElementById('tabImageUrl');
-    const panelUpload = document.getElementById('panelUploadFile');
-    const panelUrl = document.getElementById('panelImageUrl');
-
-    if (mode === 'upload') {
-        if (tabUpload) tabUpload.classList.add('active');
-        if (tabUrl) tabUrl.classList.remove('active');
-        if (panelUpload) panelUpload.style.display = 'block';
-        if (panelUrl) panelUrl.style.display = 'none';
-    } else {
-        if (tabUpload) tabUpload.classList.remove('active');
-        if (tabUrl) tabUrl.classList.add('active');
-        if (panelUpload) panelUpload.style.display = 'none';
-        if (panelUrl) panelUrl.style.display = 'block';
-    }
-};
 
 window.handleImageFileSelect = function(input) {
     if (input && input.files && input.files[0]) {
@@ -902,21 +1001,12 @@ window.uploadImageFile = async function(file) {
         return;
     }
 
-    const dropEmpty = document.getElementById('dropzoneEmpty');
-    const dropPreview = document.getElementById('dropzonePreview');
     const dropLoading = document.getElementById('dropzoneLoading');
-    const uploadPreviewImg = document.getElementById('uploadPreviewImg');
-    const previewFileName = document.getElementById('previewFileName');
-    const previewFileSize = document.getElementById('previewFileSize');
     const urlInput = document.getElementById('productImageUrlInput');
-    const thumb = document.getElementById('productImagePreviewThumb');
 
     try {
-        if (dropEmpty) dropEmpty.style.display = 'none';
-        if (dropPreview) dropPreview.style.display = 'none';
-        if (dropLoading) dropLoading.style.display = 'block';
+        if (dropLoading) dropLoading.style.display = 'flex';
 
-        // Compress image before upload
         const base64Data = await compressImage(file, 1200, 0.85);
 
         const res = await fetch('/api/inventory/upload-image', {
@@ -936,53 +1026,41 @@ window.uploadImageFile = async function(file) {
         const data = await res.json();
         const uploadedUrl = data.url;
 
-        // Set inputs
         if (urlInput) urlInput.value = uploadedUrl;
-        if (thumb) thumb.src = uploadedUrl;
-
-        // Show dropzone preview
-        if (dropLoading) dropLoading.style.display = 'none';
-        if (dropPreview) dropPreview.style.display = 'flex';
-        if (uploadPreviewImg) uploadPreviewImg.src = uploadedUrl;
-        if (previewFileName) previewFileName.textContent = file.name;
-        if (previewFileSize) previewFileSize.textContent = `${formatFileSize(data.size || file.size)} • อัปโหลดเรียบร้อย`;
+        setCompactImagePreview(uploadedUrl, file.name, `${formatFileSize(data.size || file.size)} • อัปโหลดเรียบร้อย`);
 
         if (typeof window.showToast === 'function') {
             window.showToast({
                 type: 'success',
-                title: 'แนบไฟล์ภาพสำเร็จ!',
+                title: 'แนบไฟล์ภาพสำเร็จ',
                 message: `อัปโหลด "${file.name}" เรียบร้อยแล้ว`,
                 duration: 2500
             });
         }
     } catch (err) {
         console.error('Upload failed:', err);
-        if (dropLoading) dropLoading.style.display = 'none';
-        if (dropEmpty) dropEmpty.style.display = 'block';
         alert('เกิดข้อผิดพลาดในการอัปโหลดรูปภาพ: ' + err.message);
+    } finally {
+        if (dropLoading) dropLoading.style.display = 'none';
     }
 };
 
 window.removeUploadedImage = function() {
     const fileInput = document.getElementById('productFileInput');
     const urlInput = document.getElementById('productImageUrlInput');
-    const thumb = document.getElementById('productImagePreviewThumb');
-    const dropEmpty = document.getElementById('dropzoneEmpty');
-    const dropPreview = document.getElementById('dropzonePreview');
-    const dropLoading = document.getElementById('dropzoneLoading');
 
     if (fileInput) fileInput.value = '';
     if (urlInput) urlInput.value = '';
-    if (thumb) thumb.src = 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=400&q=80';
-
-    if (dropPreview) dropPreview.style.display = 'none';
-    if (dropLoading) dropLoading.style.display = 'none';
-    if (dropEmpty) dropEmpty.style.display = 'block';
+    setCompactImagePreview('', '', '');
 };
 
 window.handleUrlInput = function(val) {
-    const thumb = document.getElementById('productImagePreviewThumb');
-    if (thumb) thumb.src = val || 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=400&q=80';
+    const trimmed = (val || '').trim();
+    if (trimmed) {
+        setCompactImagePreview(trimmed, 'ลิงก์รูปภาพภายนอก', 'พร้อมใช้งาน');
+    } else {
+        setCompactImagePreview('', '', '');
+    }
 };
 
 // Clipboard Paste (Ctrl+V) listener when Product Modal is open
@@ -997,7 +1075,6 @@ document.addEventListener('paste', (e) => {
         if (items[i].type && items[i].type.startsWith('image/')) {
             const file = items[i].getAsFile();
             if (file) {
-                window.switchImageMode('upload');
                 window.uploadImageFile(file);
                 break;
             }
@@ -1008,15 +1085,18 @@ document.addEventListener('paste', (e) => {
 function updateMarginPreview() {
     const price = parseFloat(document.getElementById('productUnitPriceInput')?.value) || 0;
     const cost = parseFloat(document.getElementById('productCostPriceInput')?.value) || 0;
-    const profit = price - cost;
-    const marginPct = price > 0 ? ((profit / price) * 100).toFixed(1) : 0;
-
     const el = document.getElementById('marginProfitText');
-    if (el) {
-        const color = profit >= 0 ? '#059669' : '#dc2626';
-        el.style.color = color;
-        el.textContent = `฿ ${formatNumber(profit)} (${marginPct}%)`;
+    if (!el) return;
+
+    if (cost <= 0 || price <= 0) {
+        el.textContent = '';
+        return;
     }
+
+    const profit = price - cost;
+    const marginPct = ((profit / price) * 100).toFixed(0);
+    el.style.color = profit >= 0 ? '#059669' : '#dc2626';
+    el.textContent = `กำไร ฿${formatNumber(profit)} (${marginPct}%)`;
 }
 
 async function handleProductSubmit(e) {
@@ -1025,6 +1105,7 @@ async function handleProductSubmit(e) {
     const submitBtn = document.getElementById('btnSubmitProduct');
     const origText = submitBtn.textContent;
 
+    const itemType = document.getElementById('productTypeInput')?.value || 'PRODUCT';
     const brand = document.getElementById('productBrandInput')?.value.trim() || '';
     const desc = document.getElementById('productDescInput')?.value.trim() || '';
     let finalDesc = desc;
@@ -1035,12 +1116,14 @@ async function handleProductSubmit(e) {
     const payload = {
         code: document.getElementById('productCodeInput').value.trim(),
         name: document.getElementById('productNameInput').value.trim(),
-        category: document.getElementById('productCategoryInput').value.trim() || 'ขนมและของทานเล่น',
+        type: itemType,
+        category: document.getElementById('productCategoryInput').value.trim() || (itemType === 'SERVICE' ? 'งานบริการ' : 'สินค้าทั่วไป'),
         unit: document.getElementById('productUnitSelect').value,
+        vat_rate: parseFloat(document.getElementById('productVatSelect')?.value ?? 7),
         unit_price: parseFloat(document.getElementById('productUnitPriceInput').value) || 0,
         cost_price: parseFloat(document.getElementById('productCostPriceInput').value) || 0,
-        quantity_on_hand: parseFloat(document.getElementById('productOpeningQtyInput')?.value) || 0,
-        min_stock_level: parseFloat(document.getElementById('productMinStockInput').value) || 5,
+        quantity_on_hand: itemType === 'SERVICE' ? 0 : (parseFloat(document.getElementById('productOpeningQtyInput')?.value) || 0),
+        min_stock_level: itemType === 'SERVICE' ? 0 : (parseFloat(document.getElementById('productMinStockInput').value) || 5),
         image_url: document.getElementById('productImageUrlInput').value.trim(),
         description: finalDesc,
         user_name: getUserDisplayName()
@@ -1070,8 +1153,8 @@ async function handleProductSubmit(e) {
         if (typeof window.showToast === 'function') {
             window.showToast({
                 type: 'success',
-                title: id ? 'แก้ไขข้อมูลสำเร็จ!' : 'บันทึกวัตถุดิบสำเร็จ!',
-                message: `บันทึกวัตถุดิบ "${payload.name}" เรียบร้อยแล้ว`,
+                title: id ? 'แก้ไขข้อมูลสำเร็จ' : 'บันทึกรายการสำเร็จ',
+                message: `บันทึก "${payload.name}" เรียบร้อยแล้ว พร้อมใช้งานในทุกเอกสาร`,
                 duration: 3200
             });
         }
@@ -1549,7 +1632,7 @@ function exportInventoryToCSV() {
         p.quantity_on_hand || 0,
         p.stock_value || 0,
         p.min_stock_level || 5,
-        `"${p.stock_status === 'NORMAL' ? 'มีสินค้าพร้อมขาย' : (p.stock_status === 'LOW_STOCK' ? 'ใกล้หมดสต็อก' : 'สินค้าหมด')}"`
+        `"${p.stock_status === 'SERVICE' ? 'บริการ (ไม่นับสต็อก)' : (p.stock_status === 'NORMAL' ? 'มีสินค้าพร้อมขาย' : (p.stock_status === 'LOW_STOCK' ? 'ใกล้หมดสต็อก' : 'สินค้าหมด'))}"`
     ]);
 
     const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');

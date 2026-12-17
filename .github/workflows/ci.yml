@@ -1,0 +1,36 @@
+name: MAM CI Verification
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check JS syntax (server & key frontend modules)
+        run: |
+          node --check server/server.js
+          node --check public/assets/js/auth-guard.js
+          node --check public/assets/js/global-navbar.js
+          node --check public/assets/js/reports.js
+          node --check public/assets/js/shared-document.js
+          node --check public/assets/js/modules/doc-share-modal.js
+
+      - name: Run full Production Readiness Test Suite (Phases 1-5)
+        run: npm test

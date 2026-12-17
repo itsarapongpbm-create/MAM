@@ -14,9 +14,10 @@ const STATUSES = Object.freeze({
     WAITING_APPROVAL: { label: 'รออนุมัติ' },
     APPROVED: { label: 'อนุมัติแล้ว' },
     ISSUED: { label: 'รอชำระ' },
-    PARTIAL_PAID: { label: 'ชำระบางส่วน' },
-    PAID: { label: 'ชำระแล้ว' },
-    COMPLETED: { label: 'ดำเนินการครบ' },
+    PARTIAL_PAID: { label: 'แบ่งจ่าย' },
+    PAID: { label: 'เก็บเงินแล้ว' },
+    REFUNDED: { label: 'คืนเงินแล้ว' },
+    COMPLETED: { label: 'ดำเนินการแล้ว' },
     REJECTED: { label: 'ไม่อนุมัติ' },
     CANCELLED: { label: 'ยกเลิก' }
 });
@@ -95,15 +96,43 @@ const DOC_TYPES = Object.freeze({
         }
     },
     CASH_SALE: {
-        prefix: 'CS', titleTh: 'ใบกำกับภาษี/ใบเสร็จรับเงิน', titleEn: 'TAX INVOICE / RECEIPT', side: 'SALES',
+        prefix: 'CS', titleTh: 'ใบกำกับภาษี/ใบเสร็จรับเงิน (เงินสด)', titleEn: 'TAX INVOICE / CASH RECEIPT', side: 'SALES',
         isTaxDocument: true, deductsStock: true,
         listPage: 'cash-sales.html', editorPage: 'cash-sale-new.html',
         createRoles: BACK_OFFICE,
         primaryActions: { default: ['issue'] },
         actions: {
             issue: { label: 'บันทึกขายสด', from: ['DRAFT'], to: 'PAID', roles: BACK_OFFICE, assignNumber: true, validate: true, stock: 'OUT' },
-            reopen: { label: 'นำกลับมาแก้ไข', from: ['ISSUED', 'WAITING', 'APPROVED', 'PAID', 'CANCELLED', 'REJECTED'], to: 'DRAFT', roles: BACK_OFFICE, stock: 'RETURN' },
-            cancel: { label: 'ยกเลิก', from: ['DRAFT', 'WAITING', 'ISSUED', 'PAID'], to: 'CANCELLED', roles: BACK_OFFICE, requireReason: true, stock: 'RETURN' }
+            pay: { label: 'บันทึกรับชำระ', from: ['DRAFT', 'ISSUED', 'WAITING', 'PARTIAL_PAID'], to: 'PAID', roles: BACK_OFFICE, assignNumber: true },
+            reopen: { label: 'รีเซ็ต', from: ['ISSUED', 'WAITING', 'APPROVED', 'PAID', 'CANCELLED', 'REJECTED'], to: 'ISSUED', roles: BACK_OFFICE },
+            cancel: { label: 'ยกเลิก', from: ['DRAFT', 'WAITING', 'ISSUED', 'PARTIAL_PAID', 'PAID'], to: 'CANCELLED', roles: BACK_OFFICE, requireReason: true, stock: 'RETURN' }
+        }
+    },
+    CREDIT_NOTE: {
+        prefix: 'CN', titleTh: 'ใบลดหนี้/ใบกำกับภาษี', titleEn: 'CREDIT NOTE / TAX INVOICE', side: 'SALES',
+        isTaxDocument: true, deductsStock: false,
+        listPage: 'credit-notes.html', editorPage: 'credit-note-new.html',
+        createRoles: BACK_OFFICE,
+        primaryActions: { default: ['issue'] },
+        actions: {
+            issue: { label: 'ออกใบลดหนี้', from: ['DRAFT', 'CANCELLED'], to: 'ISSUED', roles: BACK_OFFICE, assignNumber: true, validate: true },
+            refund: { label: 'บันทึกการคืนเงิน', from: ['ISSUED', 'WAITING', 'PARTIAL_PAID'], to: 'REFUNDED', roles: BACK_OFFICE },
+            pay: { label: 'บันทึกการคืนเงิน', from: ['ISSUED', 'WAITING', 'PARTIAL_PAID'], to: 'REFUNDED', roles: BACK_OFFICE },
+            reopen: { label: 'รีเซ็ต', from: ['ISSUED', 'PARTIAL_PAID', 'REFUNDED', 'PAID', 'CANCELLED'], to: 'ISSUED', roles: BACK_OFFICE, assignNumber: true },
+            cancel: { label: 'ยกเลิก', from: ['DRAFT', 'ISSUED', 'PARTIAL_PAID', 'REFUNDED', 'PAID'], to: 'CANCELLED', roles: BACK_OFFICE, requireReason: true }
+        }
+    },
+    DEBIT_NOTE: {
+        prefix: 'DN', titleTh: 'ใบเพิ่มหนี้/ใบกำกับภาษี', titleEn: 'DEBIT NOTE / TAX INVOICE', side: 'SALES',
+        isTaxDocument: true, deductsStock: false,
+        listPage: 'debit-notes.html', editorPage: 'debit-note-new.html',
+        createRoles: BACK_OFFICE,
+        primaryActions: { default: ['issue'] },
+        actions: {
+            issue: { label: 'ออกใบเพิ่มหนี้', from: ['DRAFT', 'CANCELLED'], to: 'ISSUED', roles: BACK_OFFICE, assignNumber: true, validate: true },
+            pay: { label: 'บันทึกรับชำระ', from: ['ISSUED', 'WAITING', 'PARTIAL_PAID'], to: 'PAID', roles: BACK_OFFICE },
+            reopen: { label: 'รีเซ็ต', from: ['ISSUED', 'PARTIAL_PAID', 'PAID', 'CANCELLED'], to: 'ISSUED', roles: BACK_OFFICE, assignNumber: true },
+            cancel: { label: 'ยกเลิก', from: ['DRAFT', 'ISSUED', 'PARTIAL_PAID', 'PAID'], to: 'CANCELLED', roles: BACK_OFFICE, requireReason: true }
         }
     },
     PURCHASE_ORDER: {

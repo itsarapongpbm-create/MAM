@@ -15,8 +15,9 @@
     <link rel="stylesheet" href="../assets/css/auth.css">
     <link rel="stylesheet" href="../assets/css/dashboard.css">
     <link rel="stylesheet" href="../assets/css/theme.css">
+    <link rel="stylesheet" href="../assets/css/contacts.css">
 </head>
-<body class="dashboard-body">
+<body class="dashboard-body contacts-page">
 
     <!-- ================= Top Navigation Bar ================= -->
     <header class="top-navbar">
@@ -315,7 +316,7 @@
                 </div>
 
                 <!-- Contacts Table -->
-                <div class="table-responsive">
+                <div class="table-responsive" id="contactsTableWrapper">
                     <table class="data-table">
                         <thead>
                             <tr>
@@ -333,6 +334,21 @@
                             <!-- Dynamic Content loaded by contacts.js -->
                         </tbody>
                     </table>
+                </div>
+
+                <!-- Pagination Footer (Fixed below table scroll area) -->
+                <div class="table-pagination-footer" id="contactsPaginationFooter" style="display: none;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span>แสดง</span>
+                        <select id="rowsPerPageSelect" style="height: 32px; padding: 0 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; color: #334155; background: #fff; cursor: pointer;">
+                            <option value="10" selected>10 รายการ</option>
+                            <option value="25">25 รายการ</option>
+                            <option value="50">50 รายการ</option>
+                            <option value="ALL">ทั้งหมด</option>
+                        </select>
+                        <span id="paginationInfoText">แสดง 0 รายการ</span>
+                    </div>
+                    <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;" id="paginationControls"></div>
                 </div>
             </div>
         </main>

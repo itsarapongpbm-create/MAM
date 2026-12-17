@@ -9,21 +9,29 @@
     const STORAGE_KEY = 'mam_doc_branding';
     const DEFAULT_BRANDING = {
         themeColor: '#7D0A0A',
+        useCustomThemeOnPrint: false,
         logoSrc: '../assets/images/mam-logo.png',
         logoHeight: 48,
         stampSrc: '../assets/images/mam-stamp.svg',
+        stampLabel: 'บริษัท เอ็มเอเอ็ม ดีไซน์แอนด์เซอร์วิส จำกัด',
         showCompanyStamp: true,
         signatureSrc: '',
+        signerName: '',
+        signerTitle: '',
         showSellerSign: true,
         showCustomerSign: true,
         showBankAccount: true,
         bankName: 'ธนาคารกสิกรไทย (KBANK)',
         bankBranch: 'สาขาจอมทอง',
-        bankAccountName: 'บริษัท แมม ดีไซน์ แอนด์ เซอร์วิส จำกัด',
+        bankAccountName: 'บริษัท เอ็มเอเอ็ม ดีไซน์แอนด์เซอร์วิส จำกัด',
         bankAccountNumber: '',
         bankAccountType: 'กระแสรายวัน',
         showRemarks: true,
         defaultRemarks: ''
+    };
+    let currentCompany = {
+        name: 'บริษัท เอ็มเอเอ็ม ดีไซน์แอนด์เซอร์วิส จำกัด',
+        branch: 'สำนักงานใหญ่'
     };
 
     function getDocType() {
@@ -62,8 +70,15 @@
                 const parsed = JSON.parse(raw);
                 if (parsed.defaultRemarks && (parsed.defaultRemarks.includes('012-3-45892-1') || parsed.defaultRemarks.includes('123-4-56789-0'))) {
                     parsed.defaultRemarks = '';
-                    try { localStorage.setItem('mam_doc_branding', JSON.stringify(parsed)); } catch(err){}
                 }
+                if (parsed.logoSrc && String(parsed.logoSrc).includes('/uploads/custom-')) parsed.logoSrc = DEFAULT_BRANDING.logoSrc;
+                if (parsed.stampSrc && String(parsed.stampSrc).includes('/uploads/custom-')) parsed.stampSrc = DEFAULT_BRANDING.stampSrc;
+                if (parsed.signatureSrc && String(parsed.signatureSrc).includes('/uploads/custom-')) parsed.signatureSrc = '';
+                if (parsed.themeColor && String(parsed.themeColor).toLowerCase() === '#2c97ce') parsed.themeColor = DEFAULT_BRANDING.themeColor;
+                try {
+                    localStorage.setItem('mam_doc_branding', JSON.stringify(parsed));
+                    localStorage.setItem('mam_document_branding', JSON.stringify(parsed));
+                } catch(err){}
                 return Object.assign({}, DEFAULT_BRANDING, parsed);
             }
         } catch (e) {
@@ -128,12 +143,39 @@
             }
         });
 
-        // 5. Seller Signature Image
+        // 5. Seller Signature Image & Seller Name (no "ผู้อนุมัติ" role label)
         const signImgs = document.querySelectorAll('#sellerSignatureImg, .seller-sign-img, .seller-signature-img');
         signImgs.forEach(signImg => {
+            signImg.onerror = () => { signImg.style.display = 'none'; };
             if (b.signatureSrc) signImg.src = b.signatureSrc;
             signImg.style.display = (b.showSellerSign !== false && b.signatureSrc) ? 'block' : 'none';
         });
+
+        const stampLabels = document.querySelectorAll('#companyStampLabel, .company-stamp-label');
+        const resolvedStampLabel = (b.stampLabel || currentCompany.name || '').trim();
+        if (resolvedStampLabel) {
+            stampLabels.forEach(el => { el.textContent = resolvedStampLabel; });
+        }
+
+        const sellerSigBox = document.getElementById('sellerSignatureBox');
+        if (sellerSigBox) {
+            const approverRoleEl = sellerSigBox.querySelector('#sigApproverRoleTitle, .sig-role');
+            if (approverRoleEl) approverRoleEl.style.display = 'none';
+            const sigNameEl = sellerSigBox.querySelector('.sig-name');
+            if (sigNameEl) {
+                const salesInput = document.getElementById('salespersonInput') || document.getElementById('salespersonSelect');
+                const resolvedSeller = (b.signerName || (salesInput && salesInput.value) || '').trim();
+                sigNameEl.textContent = resolvedSeller ? `(${resolvedSeller})` : '(ชื่อผู้ขาย)';
+            }
+        }
+
+        if (currentCompany && currentCompany.name) {
+            document.querySelectorAll('.company-name-th').forEach(el => {
+                el.textContent = currentCompany.name;
+            });
+            const topName = document.getElementById('topbarCompanyName');
+            if (topName) topName.textContent = currentCompany.name;
+        }
 
         // 6. Bank Account Box Display (print preview & editor)
         const paymentAccountBoxes = document.querySelectorAll('.payment-account-box');
@@ -206,7 +248,10 @@
         const buyerEl = document.getElementById('sigBuyerRoleTitle');
         const approverEl = document.getElementById('sigApproverRoleTitle');
         if (buyerEl) buyerEl.textContent = roles.buyer;
-        if (approverEl) approverEl.textContent = roles.approver;
+        if (approverEl) {
+            approverEl.textContent = '';
+            approverEl.style.display = 'none';
+        }
     }
 
     // Ensure modal HTML, styles, and toolbar button exist (dynamic auto-inject for all document editor and print pages)
@@ -306,7 +351,12 @@
 
         const existingModal = document.getElementById('brandingModalBackdrop');
         if (existingModal) {
-            if (!existingModal.querySelector('#brandingBankName') || !existingModal.querySelector('#brandingDefaultRemarks')) {
+            if (
+                !existingModal.querySelector('#brandingBankName') ||
+                !existingModal.querySelector('#brandingDefaultRemarks') ||
+                !existingModal.querySelector('#brandingSignerName') ||
+                !existingModal.querySelector('#brandingCompanyName')
+            ) {
                 existingModal.remove();
             }
         }
@@ -329,6 +379,24 @@
                         <button type="button" class="branding-btn-close" id="btnCloseBrandingModal" title="ปิด">&times;</button>
                     </div>
                     <div class="branding-modal-body">
+                        <!-- Group 0: ชื่อบริษัทบนหัวเอกสาร -->
+                        <div class="branding-group">
+                            <div class="branding-group-title">
+                                <span>ชื่อบริษัท / สาขาบนเอกสาร (Company Name)</span>
+                                <span class="tag">ซิงค์ทั้งระบบ</span>
+                            </div>
+                            <div style="display: grid; grid-template-columns: 1.7fr 1fr; gap: 10px;">
+                                <div>
+                                    <label style="font-size: 12px; font-weight: 600; color: #475569; display: block; margin-bottom: 4px;">ชื่อบริษัท:</label>
+                                    <input type="text" id="brandingCompanyName" class="branding-input-field" placeholder="บริษัท เอ็มเอเอ็ม ดีไซน์แอนด์เซอร์วิส จำกัด">
+                                </div>
+                                <div>
+                                    <label style="font-size: 12px; font-weight: 600; color: #475569; display: block; margin-bottom: 4px;">สาขา:</label>
+                                    <input type="text" id="brandingCompanyBranch" class="branding-input-field" placeholder="สำนักงานใหญ่">
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Group 1: โลโก้บริษัท -->
                         <div class="branding-group">
                             <div class="branding-group-title">
@@ -416,7 +484,11 @@
                                 </div>
                             </div>
                             <div class="branding-item-hint">
-                                แสดงตราประทับดิจิทัลรับรองความถูกต้องบนช่องลงนามของผู้จัดทำเอกสาร
+                                แสดงตราประทับดิจิทัลรับรองความถูกต้องบนช่องลงนามของผู้จัดทำเอกสาร และแบบ 50 ทวิ
+                            </div>
+                            <div style="margin-top: 4px;">
+                                <label style="font-size: 12px; font-weight: 600; color: #475569; display: block; margin-bottom: 4px;">ข้อความใต้ตรายาง / ชื่อบริษัทบนตรายาง:</label>
+                                <input type="text" id="brandingStampLabel" class="branding-input-field" placeholder="เช่น บริษัท เอ็มเอเอ็ม ดีไซน์แอนด์เซอร์วิส จำกัด">
                             </div>
                         </div>
 
@@ -457,6 +529,10 @@
                             </div>
                             <div class="branding-item-hint">
                                 แนะนำใช้รูปภาพโปร่งใส (PNG Transparent) เพื่อให้วางซ้อนเหนือเส้นลงนามได้อย่างเป็นธรรมชาติ
+                            </div>
+                            <div style="margin-top: 6px;">
+                                <label style="font-size: 12px; font-weight: 600; color: #475569; display: block; margin-bottom: 4px;">ชื่อผู้ขาย (แสดงใต้เส้นลงนามทุกเอกสาร):</label>
+                                <input type="text" id="brandingSignerName" class="branding-input-field" placeholder="เช่น อิศรพงศ์ โพธิ์งาม">
                             </div>
                         </div>
 
@@ -618,7 +694,56 @@
         const hexInput = document.getElementById('brandingHexInput');
         const colorTag = document.getElementById('currentColorLabelTag');
 
-        // Stamp Controls
+        // Company & Stamp Label & Signer Controls
+        const companyNameInput = document.getElementById('brandingCompanyName');
+        const companyBranchInput = document.getElementById('brandingCompanyBranch');
+        const stampLabelInput = document.getElementById('brandingStampLabel');
+        const signerNameInput = document.getElementById('brandingSignerName');
+
+        async function readBrandingImageFile(file, maxW = 520, maxH = 260) {
+            // Try backend upload first (keeps localStorage tiny and persists across devices)
+            try {
+                const fd = new FormData();
+                fd.append('file', file);
+                fd.append('prefix', 'branding');
+                const res = await fetch('/api/upload', { method: 'POST', body: fd });
+                if (res.ok) {
+                    const data = await res.json();
+                    const uploadedUrl = data.url || data.fileUrl || data.publicUrl;
+                    if (uploadedUrl) return uploadedUrl;
+                }
+            } catch (_) {}
+
+            // Fallback: SVG stays as raw DataURL; raster PNG/JPG resized on canvas preserving transparency
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('อ่านไฟล์ไม่สำเร็จ'));
+                reader.onload = (ev) => {
+                    const dataUrl = ev.target.result;
+                    if (file.type && file.type.includes('svg')) {
+                        return resolve(dataUrl);
+                    }
+                    const img = new Image();
+                    img.onload = () => {
+                        const scale = Math.min(1, maxW / img.width, maxH / img.height);
+                        const w = Math.max(1, Math.round(img.width * scale));
+                        const h = Math.max(1, Math.round(img.height * scale));
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.clearRect(0, 0, w, h);
+                        ctx.drawImage(img, 0, 0, w, h);
+                        resolve(canvas.toDataURL('image/png'));
+                    };
+                    img.onerror = () => resolve(dataUrl);
+                    img.src = dataUrl;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // Stamp
         const previewStamp = document.getElementById('brandingModalStampPreview');
         const stampFileInput = document.getElementById('brandingStampFileInput');
         const btnUploadStamp = document.getElementById('btnUploadStampTrigger');
@@ -718,12 +843,18 @@
             if (hexInput) hexInput.value = (state.themeColor || '#7D0A0A').toUpperCase();
             if (colorTag) colorTag.textContent = (state.themeColor || '#7D0A0A').toUpperCase();
 
+            // Company Name & Branch
+            if (companyNameInput) companyNameInput.value = currentCompany.name || 'บริษัท เอ็มเอเอ็ม ดีไซน์แอนด์เซอร์วิส จำกัด';
+            if (companyBranchInput) companyBranchInput.value = currentCompany.branch || 'สำนักงานใหญ่';
+
             // Stamp
             if (previewStamp) previewStamp.src = state.stampSrc || '../assets/images/mam-stamp.svg';
             if (toggleStamp) toggleStamp.checked = !!state.showCompanyStamp;
+            if (stampLabelInput) stampLabelInput.value = state.stampLabel || currentCompany.name || '';
 
-            // Seller Signature
+            // Seller Signature & Signer Name
             if (toggleSellerSign) toggleSellerSign.checked = state.showSellerSign !== false;
+            if (signerNameInput) signerNameInput.value = state.signerName || '';
             if (state.signatureSrc) {
                 if (previewSign) {
                     previewSign.src = state.signatureSrc;
@@ -785,7 +916,7 @@
         // Logo Upload
         if (btnUploadTrigger && fileInput) {
             btnUploadTrigger.addEventListener('click', () => fileInput.click());
-            fileInput.addEventListener('change', (e) => {
+            fileInput.addEventListener('change', async (e) => {
                 const file = e.target.files && e.target.files[0];
                 if (!file) return;
 
@@ -799,14 +930,14 @@
                     return;
                 }
 
-                const reader = new FileReader();
-                reader.onload = (loadEvent) => {
-                    const dataUrl = loadEvent.target.result;
-                    tempBranding.logoSrc = dataUrl;
-                    if (previewImg) previewImg.src = dataUrl;
+                try {
+                    const imgSrc = await readBrandingImageFile(file, 480, 200);
+                    tempBranding.logoSrc = imgSrc;
+                    if (previewImg) previewImg.src = imgSrc;
                     applyBranding(tempBranding);
-                };
-                reader.readAsDataURL(file);
+                } catch (err) {
+                    showToast(err.message || 'อัปโหลดโลโก้ไม่สำเร็จ', 'error');
+                }
             });
         }
 
@@ -888,7 +1019,7 @@
         // Stamp Upload
         if (btnUploadStamp && stampFileInput) {
             btnUploadStamp.addEventListener('click', () => stampFileInput.click());
-            stampFileInput.addEventListener('change', (e) => {
+            stampFileInput.addEventListener('change', async (e) => {
                 const file = e.target.files && e.target.files[0];
                 if (!file) return;
 
@@ -902,14 +1033,14 @@
                     return;
                 }
 
-                const reader = new FileReader();
-                reader.onload = (loadEvent) => {
-                    const dataUrl = loadEvent.target.result;
-                    tempBranding.stampSrc = dataUrl;
-                    if (previewStamp) previewStamp.src = dataUrl;
+                try {
+                    const imgSrc = await readBrandingImageFile(file, 420, 280);
+                    tempBranding.stampSrc = imgSrc;
+                    if (previewStamp) previewStamp.src = imgSrc;
                     applyBranding(tempBranding);
-                };
-                reader.readAsDataURL(file);
+                } catch (err) {
+                    showToast(err.message || 'อัปโหลดตรายางไม่สำเร็จ', 'error');
+                }
             });
         }
 
@@ -925,7 +1056,7 @@
         // Seller Signature Upload
         if (btnUploadSign && signFileInput) {
             btnUploadSign.addEventListener('click', () => signFileInput.click());
-            signFileInput.addEventListener('change', (e) => {
+            signFileInput.addEventListener('change', async (e) => {
                 const file = e.target.files && e.target.files[0];
                 if (!file) return;
 
@@ -939,18 +1070,32 @@
                     return;
                 }
 
-                const reader = new FileReader();
-                reader.onload = (loadEvent) => {
-                    const dataUrl = loadEvent.target.result;
-                    tempBranding.signatureSrc = dataUrl;
+                try {
+                    const imgSrc = await readBrandingImageFile(file, 420, 180);
+                    tempBranding.signatureSrc = imgSrc;
                     if (previewSign) {
-                        previewSign.src = dataUrl;
+                        previewSign.src = imgSrc;
                         previewSign.style.display = 'block';
                     }
                     if (signPlaceholder) signPlaceholder.style.display = 'none';
                     applyBranding(tempBranding);
-                };
-                reader.readAsDataURL(file);
+                } catch (err) {
+                    showToast(err.message || 'อัปโหลดรูปลายเซ็นไม่สำเร็จ', 'error');
+                }
+            });
+        }
+
+        // Company Name, Stamp Label, Signer Name/Title live listeners
+        if (stampLabelInput) {
+            stampLabelInput.addEventListener('input', () => {
+                tempBranding.stampLabel = stampLabelInput.value;
+                applyBranding(tempBranding);
+            });
+        }
+        if (signerNameInput) {
+            signerNameInput.addEventListener('input', () => {
+                tempBranding.signerName = signerNameInput.value;
+                applyBranding(tempBranding);
             });
         }
 
@@ -1049,32 +1194,94 @@
             });
         }
 
-        // Save
+        // Save (persist both localStorage and /api/company so all devices & print pages stay in sync)
         if (btnSave) {
-            btnSave.addEventListener('click', () => {
+            btnSave.addEventListener('click', async () => {
+                if (companyNameInput && companyNameInput.value.trim()) {
+                    currentCompany.name = companyNameInput.value.trim();
+                }
+                if (companyBranchInput && companyBranchInput.value.trim()) {
+                    currentCompany.branch = companyBranchInput.value.trim();
+                }
+                if (stampLabelInput) tempBranding.stampLabel = stampLabelInput.value.trim();
+                if (signerNameInput) tempBranding.signerName = signerNameInput.value.trim();
+
                 currentBranding = Object.assign({}, tempBranding);
                 try {
                     localStorage.setItem('mam_doc_branding', JSON.stringify(currentBranding));
                     localStorage.setItem('mam_document_branding', JSON.stringify(currentBranding));
+                    if (currentCompany.name) sessionStorage.setItem('MAM_COMPANY_NAME', currentCompany.name);
                 } catch (e) {
                     console.error('Failed to save branding in localStorage', e);
                 }
+
+                try {
+                    await fetch('/api/company', {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            name: currentCompany.name || undefined,
+                            branch: currentCompany.branch || undefined,
+                            logo_url: currentBranding.logoSrc || undefined,
+                            branding_json: JSON.stringify(currentBranding)
+                        })
+                    });
+                } catch (e) {
+                    console.warn('Could not sync branding to /api/company:', e);
+                }
+
                 applyBranding(currentBranding);
                 closeModal(false);
-                showToast('บันทึกการตั้งค่ารูปแบบเอกสารเรียบร้อยแล้ว');
+                showToast('บันทึกการตั้งค่าโลโก้ ตรายาง ลายเซ็น และชื่อเรียบร้อยแล้ว');
 
                 // Trigger site-wide reactive update
-                window.dispatchEvent(new CustomEvent('mam:branding-updated'));
+                window.dispatchEvent(new CustomEvent('mam:branding-updated', {
+                    detail: { branding: currentBranding, company: currentCompany }
+                }));
                 window.dispatchEvent(new Event('storage'));
                 if (window.ThemeManager && typeof window.ThemeManager.apply === 'function') {
                     window.ThemeManager.apply();
                 }
             });
         }
+
+        // Export modal opener
+        window.openDocBrandingModal = openModal;
+
+        // Hydrate from server (/api/company) so saved branding works across browsers/tabs
+        fetch('/api/company')
+            .then(r => (r.ok ? r.json() : null))
+            .then(comp => {
+                if (!comp) return;
+                currentCompany = Object.assign({}, currentCompany, comp);
+                let serverBranding = null;
+                if (comp.branding_json) {
+                    try { serverBranding = JSON.parse(comp.branding_json); } catch (_) {}
+                }
+                if (serverBranding && typeof serverBranding === 'object') {
+                    currentBranding = Object.assign({}, DEFAULT_BRANDING, currentBranding, serverBranding);
+                    try {
+                        localStorage.setItem('mam_doc_branding', JSON.stringify(currentBranding));
+                        localStorage.setItem('mam_document_branding', JSON.stringify(currentBranding));
+                    } catch (_) {}
+                } else if (comp.logo_url && (!currentBranding.logoSrc || currentBranding.logoSrc === DEFAULT_BRANDING.logoSrc)) {
+                    currentBranding.logoSrc = comp.logo_url;
+                }
+                if (!currentBranding.stampLabel && comp.name) {
+                    currentBranding.stampLabel = comp.name;
+                }
+                applyBranding(currentBranding);
+                window.dispatchEvent(new CustomEvent('mam:branding-updated', {
+                    detail: { branding: currentBranding, company: currentCompany }
+                }));
+            })
+            .catch(() => {});
     }
 
     window.initBrandingManager = initBrandingManager;
     window.applyDocBranding = applyBranding;
+    window.getDocBranding = () => Object.assign({}, currentBranding);
+    window.getDocCompanyInfo = () => Object.assign({}, currentCompany);
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initBrandingManager);

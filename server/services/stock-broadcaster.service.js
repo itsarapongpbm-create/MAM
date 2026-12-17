@@ -1,32 +1,51 @@
 /**
  * Omnichannel Stock Broadcaster Service
  * กระจายการอัปเดตสต็อกแบบ Non-Blocking ไปยังช่องทางภายนอก (Shopee / Lazada)
- * ทุกครั้งที่สต็อกใน MAM เปลี่ยนแปลง (จากการสั่งซื้อหน้าเว็บ / LINE / ตัดสต็อก / ประกอบกระเช้า)
+ * ทุกครั้งที่สต็อกใน MAM เปลี่ยนแปลง (จากการสั่งซื้อหน้าเว็บ / LINE / ปรับสต็อก / ออกบิลขาย / ประกอบกระเช้า)
  */
 
+const { EventEmitter } = require('events');
 const db = require('../config/db');
 const { syncMappingStock } = require('./shopee.service');
+
+const broadcastEvents = new EventEmitter();
+const recentBroadcastLog = [];
+const MAX_RECENT_LOGS = 50;
 
 /**
  * หา SKU ทั้งหมดที่ได้รับผลกระทบ (ทั้งตัว SKU เอง และชุดกระเช้า gift_sets ที่มีวัตถุดิบตัวนี้ในสูตร BOM)
  */
 async function resolveAffectedSkus(skusOrProductIds = []) {
     const skuSet = new Set();
-    const productIds = [];
+    const productIds = new Set();
 
     for (const entry of skusOrProductIds) {
         if (!entry) continue;
         if (typeof entry === 'number' || /^\d+$/.test(String(entry))) {
-            productIds.push(Number(entry));
+            productIds.add(Number(entry));
         } else {
             skuSet.add(String(entry).trim().toUpperCase());
         }
     }
 
-    if (productIds.length > 0) {
-        const placeholders = productIds.map(() => '?').join(',');
-        const prods = await db.allAsync(`SELECT id, code FROM products WHERE id IN (${placeholders})`, productIds);
-        for (const p of prods) {
+    // ถ้าส่งมาเป็น SKU string ให้หา product_id ที่ตรงกันด้วย เพื่อเช็ค BOM ของ gift_sets ได้ครบ
+    if (skuSet.size > 0) {
+        const skusArr = Array.from(skuSet);
+        const skuPlaceholders = skusArr.map(() => '?').join(',');
+        const matchedProds = await db.allAsync(
+            `SELECT id, code FROM products WHERE UPPER(code) IN (${skuPlaceholders})`,
+            skusArr
+        );
+        for (const p of (matchedProds || [])) {
+            if (p.id) productIds.add(Number(p.id));
+        }
+    }
+
+    const idArr = Array.from(productIds);
+    if (idArr.length > 0) {
+        const placeholders = idArr.map(() => '?').join(',');
+        const prods = await db.allAsync(`SELECT id, code FROM products WHERE id IN (${placeholders})`, idArr);
+        for (const p of (prods || [])) {
             if (p.code) skuSet.add(String(p.code).trim().toUpperCase());
         }
 
@@ -36,8 +55,8 @@ async function resolveAffectedSkus(skusOrProductIds = []) {
             FROM gift_set_items gsi
             JOIN gift_sets gs ON gsi.gift_set_id = gs.id
             WHERE gsi.product_id IN (${placeholders}) AND gs.status != 'DELETED'
-        `, productIds);
-        for (const s of affectedSets) {
+        `, idArr);
+        for (const s of (affectedSets || [])) {
             if (s.code) skuSet.add(String(s.code).trim().toUpperCase());
         }
     }
@@ -51,7 +70,18 @@ async function resolveAffectedSkus(skusOrProductIds = []) {
 async function broadcastStockChange(skusOrProductIds = [], reason = 'stock_changed') {
     try {
         const affectedSkus = await resolveAffectedSkus(skusOrProductIds);
-        if (affectedSkus.length === 0) return { synced: 0, results: [] };
+        const entry = {
+            timestamp: new Date().toISOString(),
+            reason,
+            input: skusOrProductIds,
+            affectedSkus,
+            synced: 0
+        };
+
+        if (affectedSkus.length === 0) {
+            recordBroadcast(entry);
+            return { synced: 0, affectedSkus: [], results: [] };
+        }
 
         const placeholders = affectedSkus.map(() => '?').join(',');
         const mappings = await db.allAsync(`
@@ -60,7 +90,8 @@ async function broadcastStockChange(skusOrProductIds = [], reason = 'stock_chang
         `, affectedSkus);
 
         if (!mappings || mappings.length === 0) {
-            return { synced: 0, results: [] };
+            recordBroadcast(entry);
+            return { synced: 0, affectedSkus, results: [] };
         }
 
         const results = [];
@@ -70,21 +101,40 @@ async function broadcastStockChange(skusOrProductIds = [], reason = 'stock_chang
                 results.push(res);
             }
         }
-        return { synced: results.length, results };
+        entry.synced = results.length;
+        recordBroadcast(entry);
+        return { synced: results.length, affectedSkus, results };
     } catch (err) {
         console.warn('[StockBroadcaster] Non-fatal broadcast warning:', err.message);
         return { synced: 0, error: err.message };
     }
 }
 
+function recordBroadcast(entry) {
+    recentBroadcastLog.push(entry);
+    if (recentBroadcastLog.length > MAX_RECENT_LOGS) {
+        recentBroadcastLog.shift();
+    }
+    broadcastEvents.emit('broadcast', entry);
+}
+
 function scheduleStockBroadcast(skusOrProductIds = [], reason = 'stock_changed') {
+    const cleanList = Array.isArray(skusOrProductIds) ? skusOrProductIds.filter(Boolean) : [];
+    if (cleanList.length === 0) return;
+
     setImmediate(() => {
-        broadcastStockChange(skusOrProductIds, reason).catch(() => {});
+        broadcastStockChange(cleanList, reason).catch(() => {});
     });
+}
+
+function getRecentBroadcastLogs() {
+    return [...recentBroadcastLog];
 }
 
 module.exports = {
     resolveAffectedSkus,
     broadcastStockChange,
-    scheduleStockBroadcast
+    scheduleStockBroadcast,
+    getRecentBroadcastLogs,
+    broadcastEvents
 };

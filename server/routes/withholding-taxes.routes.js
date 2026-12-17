@@ -6,20 +6,21 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const { getBangkokDateString, getBangkokPeriodYm } = require('../utils/datetime');
+const { assertPeriodOpen } = require('../services/accounting-period.service');
+const { recordSystemAudit } = require('../services/audit.service');
 
 const SEQ_DOC_TYPE = 'WITHHOLDING_TAX';
 const DOC_PREFIX = 'WHT';
-const ALLOWED_FORM_TYPES = ['ภ.ง.ด.1', 'ภ.ง.ด.2', 'ภ.ง.ด.3', 'ภ.ง.ด.53'];
-const ALLOWED_TAX_CONDITIONS = ['withheld', 'always', 'once'];
+const ALLOWED_FORM_TYPES = ['ภ.ง.ด.1', 'ภ.ง.ด.1ก', 'ภ.ง.ด.1ก (พิเศษ)', 'ภ.ง.ด.2', 'ภ.ง.ด.2ก', 'ภ.ง.ด.3', 'ภ.ง.ด.3ก', 'ภ.ง.ด.53'];
+const ALLOWED_TAX_CONDITIONS = ['withheld', 'always', 'once', 'other'];
 
 // ------------------------------------------------------------------
 // Helpers
 // ------------------------------------------------------------------
 
 function periodOf(dateStr) {
-    const d = dateStr ? new Date(dateStr) : new Date();
-    const safe = isNaN(d.getTime()) ? new Date() : d;
-    return `${safe.getFullYear()}${String(safe.getMonth() + 1).padStart(2, '0')}`;
+    return getBangkokPeriodYm(dateStr || new Date());
 }
 
 function formatDocNumber(period, no) {
@@ -85,7 +86,7 @@ function validatePayload(body, isDraft = false) {
     const formType = ALLOWED_FORM_TYPES.includes(body.form_type) ? body.form_type : (isDraft ? 'ภ.ง.ด.53' : null);
     const taxCondition = ALLOWED_TAX_CONDITIONS.includes(body.tax_condition) ? body.tax_condition : 'withheld';
 
-    const docDate = body.doc_date || new Date().toISOString().split('T')[0];
+    const docDate = body.doc_date || getBangkokDateString();
 
     // รองรับหลายรายการเงินได้ในใบเดียว (Multi-row: array หรือ JSON string)
     let rawItems = [];
@@ -105,20 +106,32 @@ function validatePayload(body, isDraft = false) {
 
         for (const it of rawItems) {
             const amt = round2(it.income_amount !== undefined ? it.income_amount : it.amount);
-            const rate = Number(it.tax_rate !== undefined ? it.tax_rate : (it.wht_rate !== undefined ? it.wht_rate : it.rate)) || 0;
+            const rawAmt = round2(it.raw_amount !== undefined ? it.raw_amount : amt);
+            const rateMode = it.rate_mode === 'custom' ? 'custom' : 'percent';
+            const rate = rateMode === 'custom'
+                ? 0
+                : (Number(it.tax_rate !== undefined ? it.tax_rate : (it.wht_rate !== undefined ? it.wht_rate : it.rate)) || 0);
             if (amt > 0 || isDraft) {
-                const itemTax = (it.tax_amount !== undefined && Number(it.tax_amount) > 0 && rate === 0)
-                    ? round2(it.tax_amount)
+                const itemTax = (rateMode === 'custom' || (it.tax_amount !== undefined && Number(it.tax_amount) > 0 && rate === 0))
+                    ? Math.max(0, round2(it.tax_amount))
                     : round2(amt * rate / 100);
                 totalIncome += amt;
                 totalTax += itemTax;
                 const desc = String(it.income_type || it.description || 'ค่าบริการ').trim();
-                typeSet.add(desc);
+                const customDetail = String(it.custom_detail || '').trim();
+                const vatMode = ['exclude', 'include', 'none'].includes(it.vat_mode) ? it.vat_mode : 'exclude';
+                const rowCode = String(it.row_code || '5').trim() || '5';
+                typeSet.add(customDetail ? `${desc} (${customDetail})` : desc);
                 validItems.push({
                     row_no: it.row_no || 5,
+                    row_code: rowCode,
                     income_type: desc,
+                    custom_detail: customDetail,
                     payment_date: it.payment_date || docDate,
+                    vat_mode: vatMode,
+                    raw_amount: rawAmt,
                     income_amount: amt,
+                    rate_mode: rateMode,
                     tax_rate: rate,
                     tax_amount: itemTax
                 });
@@ -150,6 +163,20 @@ function validatePayload(body, isDraft = false) {
         }
     }
 
+    let metaObj = {};
+    if (body.meta && typeof body.meta === 'object') {
+        metaObj = { ...body.meta };
+    } else if (typeof body.meta_json === 'string' && body.meta_json.trim().startsWith('{')) {
+        try { metaObj = JSON.parse(body.meta_json); } catch (_) { metaObj = {}; }
+    }
+    if (body.payee_postal_code !== undefined) metaObj.payee_postal_code = String(body.payee_postal_code || '').trim();
+    if (body.payee_branch !== undefined) metaObj.payee_branch = String(body.payee_branch || '').trim();
+    if (body.tax_condition_other !== undefined) metaObj.tax_condition_other = String(body.tax_condition_other || '').trim();
+    if (body.remarks !== undefined) metaObj.remarks = String(body.remarks || '').trim();
+    if (body.internal_notes !== undefined) metaObj.internal_notes = String(body.internal_notes || '').trim();
+    if (Array.isArray(body.attachments)) metaObj.attachments = body.attachments.slice(0, 10);
+    const metaJson = Object.keys(metaObj).length > 0 ? JSON.stringify(metaObj) : null;
+
     return {
         errors,
         data: {
@@ -169,7 +196,8 @@ function validatePayload(body, isDraft = false) {
             tax_amount: taxAmount,
             tax_condition: taxCondition,
             ref_expense_number: String(body.ref_expense_number || '').trim(),
-            items_json: itemsJson
+            items_json: itemsJson,
+            meta_json: metaJson
         }
     };
 }
@@ -278,6 +306,7 @@ router.post('/', async (req, res) => {
         const isDraft = status === 'DRAFT';
         const { errors, data } = validatePayload(req.body, isDraft);
         if (errors.length) return res.status(400).json({ error: errors.join('\n') });
+        await assertPeriodOpen(data.payment_date || data.doc_date, 'ออกหนังสือรับรองหัก ณ ที่จ่าย');
 
         // ข้อมูลผู้จ่าย (ผู้มีหน้าที่หักภาษี) ดึงจากข้อมูลบริษัทในระบบเสมอ
         const company = await getPayerCompany();
@@ -298,22 +327,22 @@ router.post('/', async (req, res) => {
                 payer_tax_id, payer_name, payer_address,
                 payee_type, payee_tax_id, payee_name, payee_address,
                 income_type, payment_date, income_amount, tax_rate, tax_amount, tax_condition,
-                ref_expense_number, items_json, status
+                ref_expense_number, items_json, meta_json, status
             ) VALUES (
-                1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             )
         `, [
             docNumber, data.book_number, data.doc_date, data.form_type, data.sequence_no,
             company.tax_id, payerName, company.address,
             data.payee_type, data.payee_tax_id, data.payee_name, data.payee_address,
             data.income_type, data.payment_date, data.income_amount, data.tax_rate, data.tax_amount, data.tax_condition,
-            data.ref_expense_number, data.items_json, status
+            data.ref_expense_number, data.items_json, data.meta_json, status
         ]);
 
         const created = await db.getAsync('SELECT * FROM withholding_taxes WHERE id = ?', [result.lastID]);
         res.status(201).json(created);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.statusCode || 500).json({ error: err.message });
     }
 });
 
@@ -323,30 +352,36 @@ router.put('/:id', async (req, res) => {
         const existing = await db.getAsync('SELECT * FROM withholding_taxes WHERE id = ?', [req.params.id]);
         if (!existing) return res.status(404).json({ error: 'ไม่พบหนังสือรับรองนี้' });
         if (existing.status === 'CANCELLED') return res.status(400).json({ error: 'หนังสือรับรองนี้ถูกยกเลิกแล้ว ไม่สามารถแก้ไขได้' });
+        await assertPeriodOpen(existing.payment_date || existing.doc_date, 'แก้ไขหนังสือรับรองหัก ณ ที่จ่าย');
 
-        const status = req.body.status || existing.status || 'COMPLETED';
+        const requestedStatus = String(req.body.status || existing.status || 'COMPLETED').toUpperCase();
+        if (requestedStatus === 'CANCELLED') {
+            return res.status(400).json({ error: 'กรุณาใช้คำสั่งยกเลิกเอกสาร (POST /:id/cancel) เพื่อบันทึกเหตุผลและประวัติการยกเลิก' });
+        }
+        const status = ['DRAFT', 'COMPLETED'].includes(requestedStatus) ? requestedStatus : (existing.status || 'COMPLETED');
         const isDraft = status === 'DRAFT';
         const { errors, data } = validatePayload(req.body, isDraft);
         if (errors.length) return res.status(400).json({ error: errors.join('\n') });
+        await assertPeriodOpen(data.payment_date || data.doc_date, 'ย้ายวันที่หนังสือรับรองหัก ณ ที่จ่าย');
 
         await db.runAsync(`
             UPDATE withholding_taxes SET
                 book_number = ?, doc_date = ?, form_type = ?, sequence_no = ?,
                 payee_type = ?, payee_tax_id = ?, payee_name = ?, payee_address = ?,
                 income_type = ?, payment_date = ?, income_amount = ?, tax_rate = ?, tax_amount = ?,
-                tax_condition = ?, ref_expense_number = ?, items_json = ?, status = ?, updated_at = CURRENT_TIMESTAMP
+                tax_condition = ?, ref_expense_number = ?, items_json = ?, meta_json = ?, status = ?, updated_at = CURRENT_TIMESTAMP
             WHERE id = ?
         `, [
             data.book_number, data.doc_date, data.form_type, data.sequence_no,
             data.payee_type, data.payee_tax_id, data.payee_name, data.payee_address,
             data.income_type, data.payment_date, data.income_amount, data.tax_rate, data.tax_amount,
-            data.tax_condition, data.ref_expense_number, data.items_json, status, req.params.id
+            data.tax_condition, data.ref_expense_number, data.items_json, data.meta_json, status, req.params.id
         ]);
 
         const updated = await db.getAsync('SELECT * FROM withholding_taxes WHERE id = ?', [req.params.id]);
         res.json(updated);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.statusCode || 500).json({ error: err.message });
     }
 });
 
@@ -356,6 +391,7 @@ router.post('/:id/cancel', async (req, res) => {
         const existing = await db.getAsync('SELECT * FROM withholding_taxes WHERE id = ?', [req.params.id]);
         if (!existing) return res.status(404).json({ error: 'ไม่พบหนังสือรับรองนี้' });
         if (existing.status === 'CANCELLED') return res.status(400).json({ error: 'หนังสือรับรองนี้ถูกยกเลิกไปแล้ว' });
+        await assertPeriodOpen(existing.payment_date || existing.doc_date, 'ยกเลิกหนังสือรับรองหัก ณ ที่จ่าย');
 
         const reason = String((req.body && req.body.reason) || '').trim();
         if (!reason) return res.status(400).json({ error: 'กรุณาระบุเหตุผลการยกเลิก' });
@@ -366,10 +402,19 @@ router.post('/:id/cancel', async (req, res) => {
             WHERE id = ?
         `, [reason, req.params.id]);
 
+        await recordSystemAudit({
+            req,
+            action: 'CANCEL',
+            entityType: 'WITHHOLDING_TAX',
+            entityId: existing.id,
+            entityRef: existing.doc_number,
+            summary: `ยกเลิกใบหัก ณ ที่จ่าย ${existing.doc_number} เหตุผล: ${reason}`
+        });
+
         const updated = await db.getAsync('SELECT * FROM withholding_taxes WHERE id = ?', [req.params.id]);
         res.json(updated);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.statusCode || 500).json({ error: err.message });
     }
 });
 

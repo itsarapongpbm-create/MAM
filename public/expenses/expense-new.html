@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>บันทึกค่าใช้จ่าย (Payment Voucher) | MAM DESIGN AND SERVICE</title>
+    <title>บันทึกค่าใช้จ่าย (Expense) | MAM DESIGN AND SERVICE</title>
     <link rel="icon" href="../assets/images/mam-logo.png" type="image/png">
 
     <!-- Google Fonts -->
@@ -13,20 +13,29 @@
 
     <!-- Stylesheets -->
     <link rel="stylesheet" href="../assets/css/auth.css?v=30">
-    <link rel="stylesheet" href="../assets/css/document-editor.css?v=toast2">
-    <link rel="stylesheet" href="../assets/css/expenses.css">
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/document-editor.css?v=fa8">
+    <link rel="stylesheet" href="../assets/css/expenses.css?v=fa7">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
 </head>
 <body class="editor-page">
 
-    <!-- Sticky Toolbar -->
-    <header class="editor-toolbar">
+    <!-- Sticky Toolbar (FlowAccount Advance Style) -->
+    <header class="editor-toolbar no-print">
         <div class="toolbar-left">
             <a href="expenses.html" class="back-btn">&larr; กลับหน้ารายการ</a>
             <span class="toolbar-divider">|</span>
-            <span class="doc-badge" id="editorDocBadge">บันทึกค่าใช้จ่ายใหม่</span>
+            <span class="doc-badge" id="editorDocBadge">สร้างค่าใช้จ่ายใหม่</span>
+            <span class="badge-status-editing" id="editorStatusBadge" style="margin-left: 8px;">สร้างใหม่</span>
         </div>
         <div class="toolbar-right">
+            <button type="button" class="btn-doc-settings" id="btnPrintExpense" title="พิมพ์ใบสำคัญจ่าย / ค่าใช้จ่าย">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                    <rect x="6" y="14" width="12" height="8"></rect>
+                </svg>
+                <span>พิมพ์</span>
+            </button>
             <button type="button" class="btn-save-draft" id="btnSaveDraft">บันทึกแบบร่าง</button>
             <button type="button" class="btn-save-approve" id="btnSubmitExpense">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align: -2px; margin-right: 4px;">
@@ -34,15 +43,15 @@
                     <polyline points="17 21 17 13 7 13 7 21"></polyline>
                     <polyline points="7 3 7 8 15 8"></polyline>
                 </svg>
-                <span id="btnSubmitText">บันทึกรายการค่าใช้จ่าย</span>
+                <span id="btnSubmitText">บันทึกเอกสาร</span>
             </button>
         </div>
     </header>
 
     <!-- Canvas Wrapper -->
-    <div class="canvas-wrapper">
-        <main class="paper-canvas">
-            <form id="expenseForm">
+    <div class="canvas-wrapper" style="flex-direction: column; align-items: center;">
+        <main class="paper-canvas" style="max-width: 940px;">
+            <form id="expenseForm" novalidate>
                 <!-- Paper Header -->
                 <section class="paper-header">
                     <!-- Company Branding (Left) -->
@@ -61,13 +70,13 @@
 
                     <!-- Document Metadata (Right) -->
                     <div class="doc-meta-badge">
-                        <h1 class="doc-main-title">ใบสำคัญจ่าย</h1>
-                        <div class="doc-sub-title">PAYMENT VOUCHER / EXPENSE</div>
-                        <div style="font-size: 11.5px; color: var(--doc-theme-color, #7D0A0A); font-weight: 700; margin-bottom: 8px;">(บันทึกค่าใช้จ่าย / ฝ่ายการเงิน)</div>
+                        <h1 class="doc-main-title">บันทึกค่าใช้จ่าย</h1>
+                        <div class="doc-sub-title">EXPENSE / PAYMENT VOUCHER</div>
+                        <div style="font-size: 11.5px; color: var(--doc-theme-color, #7D0A0A); font-weight: 700; margin-bottom: 8px;">(ยอดชำระสุทธิ: ฿ <span id="headerGrandTotal">0.00</span>)</div>
 
                         <div class="meta-field-row">
                             <span class="meta-field-label">เลขที่เอกสาร:</span>
-                            <input type="text" id="docNumber" class="meta-field-input" placeholder="EXP-202610-XXX (อัตโนมัติ)" readonly>
+                            <input type="text" id="docNumber" class="meta-field-input" placeholder="สร้างอัตโนมัติ" readonly style="width: 175px;">
                         </div>
                         <div class="meta-field-row">
                             <span class="meta-field-label">วันที่ทำรายการ:</span>
@@ -76,27 +85,50 @@
                             </div>
                         </div>
                         <div class="meta-field-row">
-                            <span class="meta-field-label">กำหนดชำระเงิน:</span>
+                            <span class="meta-field-label">เครดิต (วัน):</span>
+                            <select id="creditDaysSelect" class="meta-field-input" style="cursor: pointer;">
+                                <option value="0" selected>เงินสด (0 วัน)</option>
+                                <option value="7">เครดิต 7 วัน</option>
+                                <option value="15">เครดิต 15 วัน</option>
+                                <option value="30">เครดิต 30 วัน</option>
+                                <option value="45">เครดิต 45 วัน</option>
+                                <option value="60">เครดิต 60 วัน</option>
+                            </select>
+                        </div>
+                        <div class="meta-field-row">
+                            <span class="meta-field-label">ครบกำหนดชำระ:</span>
                             <div class="date-picker-input-wrap">
                                 <input type="date" id="dueDate" class="meta-field-input" required>
                             </div>
                         </div>
                         <div class="meta-field-row">
-                            <span class="meta-field-label">เลขที่บิล/ใบเสร็จผู้ขาย:</span>
+                            <span class="meta-field-label">โปรเจ็ค / งาน:</span>
+                            <input type="text" id="projectName" class="meta-field-input" placeholder="ระบุชื่อโปรเจ็ค (ถ้ามี)">
+                        </div>
+                        <div class="meta-field-row">
+                            <span class="meta-field-label">เลขที่บิลผู้ขาย:</span>
                             <input type="text" id="refDocNumber" class="meta-field-input" placeholder="เช่น INV-2026-001 หรือ PO-xxxx">
                         </div>
                     </div>
                 </section>
 
-                <!-- Vendor & Purchasing Section (Unified Connected Card) -->
+                <!-- Vendor & Purchasing Section (Quotation-Style Searchable Dropdown + Connected Card) -->
                 <section class="customer-info-section">
-                    <div class="section-label">ข้อมูลผู้จำหน่าย / ผู้รับเงิน (Vendor / Payee Information)</div>
+                    <div class="section-label">ข้อมูลผู้จำหน่าย / ผู้รับเงิน (Vendor / Supplier)</div>
                     <div class="customer-connected-card">
-                        <!-- แถวที่ 1: ชื่อผู้จำหน่าย -->
-                        <div class="connected-row">
+                        <!-- แถวที่ 1: ชื่อผู้จำหน่าย (Searchable Dropdown) -->
+                        <div class="connected-row" style="position: relative; z-index: 20;">
                             <span class="row-prefix-label">ผู้จำหน่าย:</span>
                             <div class="row-field-wrap">
-                                <input type="text" id="vendorName" class="customer-clean-input" placeholder="ระบุชื่อบริษัท, ห้างหุ้นส่วน หรือร้านค้าผู้ให้บริการ" required>
+                                <div class="customer-dropdown-wrap">
+                                    <input type="text" id="vendorName" class="customer-clean-input customer-search-input" placeholder="เลือกผู้จำหน่าย หรือพิมพ์ชื่อเพื่อค้นหา..." autocomplete="off" required>
+                                    <button type="button" class="btn-customer-dropdown" id="btnVendorDropdown" tabindex="-1" title="เลือกจากรายชื่อผู้จำหน่าย">
+                                        <svg class="customer-dropdown-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="6 9 12 15 18 9"></polyline>
+                                        </svg>
+                                    </button>
+                                    <div class="customer-dropdown-menu" id="vendorDropdownMenu" style="display: none;"></div>
+                                </div>
                             </div>
                         </div>
 
@@ -104,7 +136,7 @@
                         <div class="connected-row">
                             <span class="row-prefix-label">เลขภาษี / สาขา:</span>
                             <div class="row-field-wrap contact-split-grid">
-                                <input type="text" id="vendorTaxId" class="customer-clean-input" style="max-width: 220px;" placeholder="เลขประจำตัวผู้เสียภาษี 13 หลัก" maxlength="13">
+                                <input type="text" id="vendorTaxId" class="customer-clean-input" style="max-width: 220px;" placeholder="เลขประจำตัวผู้เสียภาษี 13 หลัก" maxlength="13" inputmode="numeric">
                                 <span class="contact-divider">|</span>
                                 <span class="row-sub-label">สาขา:</span>
                                 <input type="text" id="vendorBranch" class="customer-clean-input" placeholder="สำนักงานใหญ่ หรือ ระบุสาขา" value="สำนักงานใหญ่">
@@ -119,49 +151,79 @@
                             </div>
                         </div>
 
-                        <!-- แถวที่ 4: หมวดหมู่ | สถานะชำระ | วิธีชำระเงิน -->
+                        <!-- แถวที่ 4: หมวดหมู่ | สถานะ | วิธีชำระเงิน -->
                         <div class="connected-row">
                             <span class="row-prefix-label">หมวดหมู่ / การชำระ:</span>
-                            <div class="row-field-wrap contact-split-grid">
-                                <select id="mainCategorySelect" class="customer-select-clean" style="max-width: 230px;" required>
-                                    <option value="ค่าบริการวิชาชีพและที่ปรึกษา">ค่าบริการวิชาชีพและที่ปรึกษา</option>
-                                    <option value="ค่าเช่าอาคารและสำนักงาน">ค่าเช่าอาคารและสำนักงาน</option>
-                                    <option value="ค่าสาธารณูปโภค (น้ำ/ไฟ/เน็ต)">ค่าสาธารณูปโภค (น้ำ/ไฟ/เน็ต)</option>
-                                    <option value="ค่าโฆษณาและการตลาดดิจิทัล">ค่าโฆษณาและการตลาดดิจิทัล</option>
-                                    <option value="ค่าธรรมเนียมบริการซอฟต์แวร์ Cloud">ค่าบริการ Cloud / ซอฟต์แวร์</option>
-                                    <option value="ต้นทุนสินค้าและบริการ">ต้นทุนสินค้าและบริการ</option>
-                                    <option value="ค่าใช้จ่ายทั่วไป" selected>ค่าใช้จ่ายทั่วไป</option>
+                            <div class="row-field-wrap contact-split-grid" style="flex-wrap: nowrap; gap: 6px;">
+                                <select id="mainCategorySelect" class="customer-select-clean" style="max-width: 215px; font-size: 12.5px;" required>
+                                    <optgroup label="ค่าใช้จ่าย (Expenses)">
+                                        <option value="ค่าใช้จ่ายทั่วไป" selected>ค่าใช้จ่ายทั่วไป</option>
+                                        <option value="การตลาดและโฆษณา">การตลาดและโฆษณา</option>
+                                        <option value="ส่งเสริมการขาย">ส่งเสริมการขาย</option>
+                                        <option value="รับรอง/เลี้ยงลูกค้า">รับรอง/เลี้ยงลูกค้า</option>
+                                        <option value="ค่าเดินทางและที่พัก">ค่าเดินทางและที่พัก</option>
+                                        <option value="ค่าน้ำมัน/แก๊ส/รถยนต์">ค่าน้ำมัน/แก๊ส/รถยนต์</option>
+                                        <option value="ค่าขนส่งสินค้า/ลอจิสติกส์">ค่าขนส่งสินค้า/ลอจิสติกส์</option>
+                                        <option value="ค่าเช่าอาคารและสำนักงาน">ค่าเช่าอาคารและสำนักงาน</option>
+                                        <option value="ค่าสาธารณูปโภค (น้ำ/ไฟ/เน็ต)">ค่าสาธารณูปโภค (น้ำ/ไฟ/เน็ต)</option>
+                                        <option value="ค่าบริการวิชาชีพและที่ปรึกษา">ค่าบริการวิชาชีพและที่ปรึกษา</option>
+                                        <option value="ค่าบริการ Cloud / ซอฟต์แวร์">ค่าบริการ Cloud / ซอฟต์แวร์</option>
+                                        <option value="เครื่องเขียนและวัสดุสำนักงาน">เครื่องเขียนและวัสดุสำนักงาน</option>
+                                        <option value="ค่าซ่อมแซมและบำรุงรักษา">ค่าซ่อมแซมและบำรุงรักษา</option>
+                                        <option value="เบี้ยประกัน">เบี้ยประกัน</option>
+                                        <option value="ค่าธรรมเนียมธนาคาร">ค่าธรรมเนียมธนาคาร</option>
+                                        <option value="ภาษีและทะเบียน">ภาษีและทะเบียน</option>
+                                        <option value="เงินมัดจำ/ประกัน">เงินมัดจำ/ประกัน</option>
+                                        <option value="เงินเดือนและค่าแรง">เงินเดือนและค่าแรง</option>
+                                    </optgroup>
+                                    <optgroup label="ต้นทุน (Cost of Goods / Services)">
+                                        <option value="ซื้อสินค้าไว้ขาย">ซื้อสินค้าไว้ขาย</option>
+                                        <option value="ซื้อของ/วัสดุไว้ให้บริการ">ซื้อของ/วัสดุไว้ให้บริการ</option>
+                                        <option value="ต้นทุนสินค้าและบริการ">ต้นทุนสินค้าและบริการ</option>
+                                        <option value="ค่าจ้างผลิต / Outsource">ค่าจ้างผลิต / Outsource</option>
+                                        <option value="บรรจุภัณฑ์/ตะกร้า/ริบบิ้น">บรรจุภัณฑ์/ตะกร้า/ริบบิ้น</option>
+                                    </optgroup>
+                                    <optgroup label="สินทรัพย์ (Assets)">
+                                        <option value="คอมพิวเตอร์/อุปกรณ์ไอที">คอมพิวเตอร์/อุปกรณ์ไอที</option>
+                                        <option value="เฟอร์นิเจอร์/อุปกรณ์สำนักงาน">เฟอร์นิเจอร์/อุปกรณ์สำนักงาน</option>
+                                        <option value="เครื่องจักรและอุปกรณ์">เครื่องจักรและอุปกรณ์</option>
+                                        <option value="ยานพาหนะ">ยานพาหนะ</option>
+                                    </optgroup>
                                 </select>
                                 <span class="contact-divider">|</span>
                                 <span class="row-sub-label">สถานะ:</span>
-                                <select id="paymentStatus" class="customer-select-clean" style="max-width: 140px;">
-                                    <option value="PAID" selected>ชำระแล้ว (Paid)</option>
-                                    <option value="UNPAID">รอชำระ (Unpaid)</option>
+                                <select id="paymentStatus" class="customer-select-clean" style="max-width: 135px; font-size: 12.5px;">
+                                    <option value="UNPAID" selected>รอชำระเงิน (Unpaid)</option>
+                                    <option value="PAID">ชำระแล้ว (Paid)</option>
                                     <option value="DRAFT">แบบร่าง (Draft)</option>
                                 </select>
                                 <span class="contact-divider">|</span>
                                 <span class="row-sub-label">วิธีชำระ:</span>
-                                <select id="paymentMethod" class="customer-select-clean" style="max-width: 140px;">
+                                <select id="paymentMethod" class="customer-select-clean" style="max-width: 125px; font-size: 12.5px;">
                                     <option value="โอนเงิน" selected>โอนเงิน (Transfer)</option>
                                     <option value="เงินสด">เงินสด (Cash)</option>
                                     <option value="เช็ค">เช็ค (Cheque)</option>
                                     <option value="บัตรเครดิต">บัตรเครดิต (Card)</option>
+                                    <option value="เงินสดย่อย">เงินสดย่อย (Petty Cash)</option>
                                 </select>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- Line Items Table -->
+                <!-- Line Items Table (FlowAccount Multi-Column Style) -->
                 <section class="items-table-section">
                     <table class="items-table">
                         <thead>
                             <tr>
-                                <th class="col-no text-center" style="width: 44px;">#</th>
-                                <th class="col-desc">รายละเอียดค่าใช้จ่าย</th>
-                                <th class="col-unit text-center" style="width: 170px;">หมวดหมู่ย่อย</th>
-                                <th class="col-total text-right" style="width: 150px;">จำนวนเงิน (฿)</th>
-                                <th class="col-del text-center" style="width: 40px;"></th>
+                                <th class="col-no text-center" style="width: 40px; white-space: nowrap;">#</th>
+                                <th class="col-desc" style="white-space: nowrap;">รายละเอียดค่าใช้จ่าย</th>
+                                <th class="text-left" style="width: 145px; white-space: nowrap;">หมวดหมู่ย่อย</th>
+                                <th class="text-right" style="width: 68px; white-space: nowrap;">จำนวน</th>
+                                <th class="text-center" style="width: 68px; white-space: nowrap;">หน่วย</th>
+                                <th class="text-right" style="width: 105px; white-space: nowrap;">ราคาต่อหน่วย</th>
+                                <th class="col-total text-right" style="width: 105px; white-space: nowrap;">ราคารวม (฿)</th>
+                                <th class="col-del text-center" style="width: 34px;"></th>
                             </tr>
                         </thead>
                         <tbody id="expenseItemsBody">
@@ -185,7 +247,7 @@
                             </div>
                         </div>
 
-                        <!-- Slip Attachment Card (Compact & Clean) -->
+                        <!-- Slip / Document Attachment Card -->
                         <div class="slip-upload-card" style="margin-top: 0; padding: 14px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc;">
                             <div class="slip-upload-title" style="font-size: 13.5px; margin-bottom: 2px;">
                                 <svg width="16" height="16" viewBox="0 0 24 24" stroke="#7D0A0A" stroke-width="2" fill="none">
@@ -193,20 +255,18 @@
                                     <circle cx="8.5" cy="8.5" r="1.5"></circle>
                                     <polyline points="21 15 16 10 5 21"></polyline>
                                 </svg>
-                                <span>แนบหลักฐานสลิป / ใบเสร็จรับเงิน</span>
+                                <span>แนบไฟล์หลักฐานสลิป / ใบเสร็จรับเงิน</span>
                             </div>
-                            <div class="slip-upload-subtitle" style="font-size: 11.5px; margin-bottom: 10px;">ลากไฟล์สลิปมาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์ (JPG, PNG, PDF ขนาดไม่เกิน 15MB)</div>
+                            <div class="slip-upload-subtitle" style="font-size: 11.5px; margin-bottom: 10px;">ลากไฟล์มาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์ (JPG, PNG, PDF ขนาดไม่เกิน 15MB)</div>
 
-                            <!-- Dropzone Area -->
                             <div class="slip-dropzone" id="slipDropzone" style="padding: 16px 12px; border: 1.5px dashed #fca5a5; background: #ffffff; border-radius: 6px; cursor: pointer; text-align: center;">
                                 <div class="dropzone-text-main" style="font-size: 13px; font-weight: 600; color: #1e293b;">
-                                    คลิกเพื่อเลือกรูปสลิป หรือลากไฟล์มาวางที่นี่
+                                    คลิกเพื่อเลือกรูปสลิป / ใบเสร็จ หรือลากไฟล์มาวาง
                                 </div>
                                 <div class="dropzone-text-sub" style="font-size: 11px; color: #64748b; margin-top: 2px;">ระบบจะบันทึกรูปแนบเข้ากับบิลนี้อัตโนมัติ</div>
                                 <input type="file" id="slipFileInput" class="dropzone-file-input" accept="image/*,application/pdf" style="display: none;">
                             </div>
 
-                            <!-- Slip Preview Box -->
                             <div class="slip-preview-container" id="slipPreviewContainer" style="display: none; margin-top: 10px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; align-items: center; gap: 12px;">
                                 <img id="slipPreviewImg" class="slip-preview-img" src="" alt="Slip preview" style="max-width: 60px; max-height: 60px; border-radius: 4px; object-fit: cover; border: 1px solid #e2e8f0;">
                                 <div class="slip-preview-info" style="flex: 1;">
@@ -230,8 +290,8 @@
                         <div class="calc-row">
                             <span class="calc-label">ภาษีมูลค่าเพิ่ม (VAT)</span>
                             <select id="vatTypeSelect" class="calc-select" style="height: 30px; font-size: 12px; border-radius: 4px; padding: 0 6px; border: 1px solid #cbd5e1; background: #fff;">
-                                <option value="exclude" selected>แยกนอก 7%</option>
-                                <option value="include">รวมใน 7%</option>
+                                <option value="exclude" selected>ราคาไม่รวมภาษี (แยกนอก 7%)</option>
+                                <option value="include">ราคารวมภาษี (รวมใน 7%)</option>
                                 <option value="none">ไม่มีภาษี (0%)</option>
                             </select>
                         </div>
@@ -240,14 +300,20 @@
                             <span class="calc-val" style="color: #64748b;">฿ <span id="vatAmountDisplay">0.00</span></span>
                         </div>
 
+                        <div class="calc-row" style="padding-top: 6px; border-top: 1px dashed #e2e8f0;">
+                            <span class="calc-label" style="font-weight: 600; color: #0f172a;">จำนวนเงินรวมทั้งสิ้น</span>
+                            <strong class="calc-val" style="color: #0f172a;">฿ <span id="totalBeforeWhtDisplay">0.00</span></strong>
+                        </div>
+
                         <div class="calc-row">
-                            <span class="calc-label">ภาษีหัก ณ ที่จ่าย (WHT)</span>
+                            <span class="calc-label">หักภาษี ณ ที่จ่าย (WHT)</span>
                             <select id="whtRateSelect" class="calc-select" style="height: 30px; font-size: 12px; border-radius: 4px; padding: 0 6px; border: 1px solid #cbd5e1; background: #fff;">
                                 <option value="0" selected>ไม่หักภาษี</option>
                                 <option value="1">หัก 1% (ค่าขนส่ง)</option>
                                 <option value="2">หัก 2% (ค่าโฆษณา)</option>
                                 <option value="3">หัก 3% (บริการ/จ้างทำของ)</option>
                                 <option value="5">หัก 5% (ค่าเช่า)</option>
+                                <option value="10">หัก 10% (เงินปันผล)</option>
                             </select>
                         </div>
                         <div class="calc-row">
@@ -256,7 +322,7 @@
                         </div>
 
                         <div class="calc-row grand-total-row" style="margin-top: 8px; padding-top: 10px; border-top: 2px solid #e2e8f0;">
-                            <span class="calc-label" style="font-weight: 700; font-size: 14.5px; color: #0f172a;">ยอดชำระสุทธิ (Net Total)</span>
+                            <span class="calc-label" style="font-weight: 700; font-size: 14.5px; color: #0f172a;">ยอดชำระสุทธิ (Net Payable)</span>
                             <strong class="calc-val" style="color: #059669; font-size: 18px;">฿ <span id="grandTotalDisplay">0.00</span></strong>
                         </div>
                         <div style="font-size: 11.5px; color: #64748b; text-align: right; margin-top: 4px;" id="thaiBahtTextDisplay">
@@ -266,24 +332,221 @@
                 </section>
             </form>
         </main>
+
+        <!-- FlowAccount Post-Save Workflow Panel (Payment + Tax Invoice + 50 ทวิ) -->
+        <section class="exp-postsave-panel no-print" id="postSavePanel">
+            <div class="exp-postsave-tabs">
+                <button type="button" class="exp-postsave-tab active" data-tab="payment">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                        <line x1="2" y1="10" x2="22" y2="10"></line>
+                    </svg>
+                    <span>บันทึกการชำระเงิน</span>
+                </button>
+                <button type="button" class="exp-postsave-tab" data-tab="tax_invoice">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="16" y1="13" x2="8" y2="13"></line>
+                    </svg>
+                    <span>ข้อมูลใบกำกับภาษีที่ได้รับ</span>
+                </button>
+            </div>
+
+            <!-- Tab 1: Payment -->
+            <div class="exp-postsave-body" id="tabPanelPayment">
+                <div class="exp-postsave-row">
+                    <div class="exp-postsave-info" id="paymentSummaryText">
+                        <div><strong>สถานะการชำระเงิน:</strong> <span id="postSavePayStatus">กรุณาบันทึกเอกสารค่าใช้จ่ายก่อน จึงจะบันทึกการชำระเงินได้</span></div>
+                        <div class="exp-postsave-hint" id="postSavePayHint">รองรับการชำระด้วย เงินสด, โอนเงิน, เช็ค หรือ บัตรเครดิต พร้อมแนบสลิป</div>
+                    </div>
+                    <button type="button" class="btn-save-approve" id="btnOpenPaymentModal" disabled style="opacity: 0.55; cursor: not-allowed;">
+                        + เพิ่มการชำระเงิน
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tab 2: Received Tax Invoice -->
+            <div class="exp-postsave-body" id="tabPanelTaxInvoice" style="display: none;">
+                <div class="exp-postsave-row">
+                    <div class="exp-postsave-info" id="taxInvoiceSummaryText">
+                        <div><strong>ใบกำกับภาษีซื้อ:</strong> <span id="postSaveTaxInvStatus">กรุณาบันทึกเอกสารค่าใช้จ่ายก่อน จึงจะบันทึกข้อมูลใบกำกับภาษีที่ได้รับได้</span></div>
+                        <div class="exp-postsave-hint" id="postSaveTaxInvHint">ใช้สำหรับบันทึกเลขที่ใบกำกับภาษีจากผู้ขายเพื่อยื่นภาษีซื้อ (ภ.พ.30 / ภ.พ.36)</div>
+                    </div>
+                    <button type="button" class="btn-doc-settings" id="btnOpenTaxInvModal" disabled style="opacity: 0.55; cursor: not-allowed;">
+                        + เพิ่มข้อมูลเอกสาร
+                    </button>
+                </div>
+            </div>
+
+            <!-- Linked 50 ทวิ Bar (Shown when WHT > 0) -->
+            <div class="exp-wht-bar" id="postSaveWhtBar" style="display: none;">
+                <div style="font-size: 13px; color: #854d0e;">
+                    <strong>หนังสือรับรองหัก ณ ที่จ่าย (50 ทวิ):</strong>
+                    <span id="postSaveWhtDesc">รายการนี้มีการหักภาษี ณ ที่จ่าย สามารถออกใบ 50 ทวิเชื่อมโยงจากค่าใช้จ่ายนี้ได้ทันที</span>
+                </div>
+                <div id="postSaveWhtActionWrap">
+                    <button type="button" class="btn-save-approve" id="btnCreateLinkedWht" style="background: #b45309; border-color: #b45309;">
+                        ออกหนังสือรับรอง 50 ทวิ อัตโนมัติ
+                    </button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Quick Add Vendor Modal -->
+    <div class="exp-modal-overlay" id="quickVendorModal" style="display: none;">
+        <div class="exp-modal-card">
+            <div class="exp-modal-header">
+                <h3 class="exp-modal-title">เพิ่มรายชื่อผู้จำหน่ายใหม่</h3>
+                <button type="button" class="exp-modal-close" id="btnCloseQuickVendor">&times;</button>
+            </div>
+            <div class="exp-modal-body">
+                <div class="exp-field-group">
+                    <label>ประเภทผู้จำหน่าย</label>
+                    <div style="display: flex; gap: 16px;">
+                        <label style="font-weight: 500; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                            <input type="radio" name="quickVendorEntity" value="JURISTIC" checked> นิติบุคคล
+                        </label>
+                        <label style="font-weight: 500; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                            <input type="radio" name="quickVendorEntity" value="INDIVIDUAL"> บุคคลธรรมดา
+                        </label>
+                    </div>
+                </div>
+                <div class="exp-field-group">
+                    <label for="quickVendorName">ชื่อผู้จำหน่าย / บริษัท *</label>
+                    <input type="text" id="quickVendorName" class="exp-field-input" placeholder="เช่น บริษัท สยาม ซัพพลาย จำกัด">
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div class="exp-field-group">
+                        <label for="quickVendorTaxId">เลขประจำตัวผู้เสียภาษี (13 หลัก)</label>
+                        <input type="text" id="quickVendorTaxId" class="exp-field-input" maxlength="13" inputmode="numeric" placeholder="01055...">
+                    </div>
+                    <div class="exp-field-group">
+                        <label for="quickVendorBranch">สำนักงาน / สาขา</label>
+                        <input type="text" id="quickVendorBranch" class="exp-field-input" value="สำนักงานใหญ่">
+                    </div>
+                </div>
+                <div class="exp-field-group" style="margin-bottom: 0;">
+                    <label for="quickVendorAddress">ที่อยู่</label>
+                    <textarea id="quickVendorAddress" class="exp-field-input" rows="2" style="height: auto; padding: 8px 10px;" placeholder="ที่อยู่ตาม ภ.พ.20"></textarea>
+                </div>
+            </div>
+            <div class="exp-modal-footer">
+                <button type="button" class="btn-save-draft" id="btnCancelQuickVendor">ยกเลิก</button>
+                <button type="button" class="btn-save-approve" id="btnSaveQuickVendor">บันทึกและเลือกใช้งาน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 1: บันทึกการชำระเงิน (FlowAccount Payment Modal) -->
+    <div class="exp-modal-overlay" id="expensePaymentModal" style="display: none;">
+        <div class="exp-modal-card">
+            <div class="exp-modal-header">
+                <h3 class="exp-modal-title">บันทึกการชำระเงิน</h3>
+                <button type="button" class="exp-modal-close" id="btnClosePayModal">&times;</button>
+            </div>
+            <div class="exp-modal-body">
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <div style="font-size: 12px; color: #64748b;">เลขที่เอกสาร</div>
+                        <strong id="payModalDocNo" style="font-size: 14px; color: #0f172a;">-</strong>
+                    </div>
+                    <div style="text-align: right;">
+                        <div style="font-size: 12px; color: #64748b;">ยอดที่ต้องชำระสุทธิ</div>
+                        <strong id="payModalNetAmount" style="font-size: 16px; color: #059669;">฿ 0.00</strong>
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div class="exp-field-group">
+                        <label for="payModalDate">วันที่ชำระ *</label>
+                        <input type="date" id="payModalDate" class="exp-field-input">
+                    </div>
+                    <div class="exp-field-group">
+                        <label for="payModalMethod">ช่องทางการชำระเงิน *</label>
+                        <select id="payModalMethod" class="exp-field-input">
+                            <option value="โอนเงิน">โอนเงิน (Transfer)</option>
+                            <option value="เงินสด">เงินสด (Cash)</option>
+                            <option value="เช็ค">เช็ค (Cheque)</option>
+                            <option value="บัตรเครดิต">บัตรเครดิต (Credit Card)</option>
+                            <option value="เงินสดย่อย">เงินสดย่อย (Petty Cash)</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div class="exp-field-group">
+                        <label for="payModalAmount">ยอดเงินที่ชำระ (บาท) *</label>
+                        <input type="number" step="0.01" id="payModalAmount" class="exp-field-input">
+                    </div>
+                    <div class="exp-field-group">
+                        <label for="payModalRef">เลขที่อ้างอิง / บัญชีธนาคาร</label>
+                        <input type="text" id="payModalRef" class="exp-field-input" placeholder="เช่น KBANK / เลขที่เช็ค">
+                    </div>
+                </div>
+            </div>
+            <div class="exp-modal-footer">
+                <button type="button" class="btn-save-draft" id="btnCancelPayModal">ยกเลิก</button>
+                <button type="button" class="btn-save-approve" id="btnConfirmPayModal">บันทึกการชำระเงิน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: ข้อมูลใบกำกับภาษีที่ได้รับ (Received Tax Invoice Modal) -->
+    <div class="exp-modal-overlay" id="expenseTaxInvoiceModal" style="display: none;">
+        <div class="exp-modal-card">
+            <div class="exp-modal-header">
+                <h3 class="exp-modal-title">ข้อมูลใบกำกับภาษีที่ได้รับ</h3>
+                <button type="button" class="exp-modal-close" id="btnCloseTaxInvModal">&times;</button>
+            </div>
+            <div class="exp-modal-body">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div class="exp-field-group">
+                        <label for="taxInvModalNo">เลขที่ใบกำกับภาษี *</label>
+                        <input type="text" id="taxInvModalNo" class="exp-field-input" placeholder="เช่น IV-202612-001">
+                    </div>
+                    <div class="exp-field-group">
+                        <label for="taxInvModalDate">วันที่ใบกำกับภาษี *</label>
+                        <input type="date" id="taxInvModalDate" class="exp-field-input">
+                    </div>
+                </div>
+                <div class="exp-field-group">
+                    <label>แบบฟอร์มภาษี</label>
+                    <div style="display: flex; gap: 18px; margin-top: 4px;">
+                        <label style="font-weight: 500; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                            <input type="radio" name="taxInvForm" value="ภ.พ.30" checked> ภ.พ.30 (ภาษีซื้อในประเทศ)
+                        </label>
+                        <label style="font-weight: 500; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                            <input type="radio" name="taxInvForm" value="ภ.พ.36"> ภ.พ.36 (บริการจากต่างประเทศ)
+                        </label>
+                    </div>
+                </div>
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; font-size: 12.5px; color: #475569;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                        <span>มูลค่าก่อนภาษี (ฐานภาษี):</span>
+                        <strong id="taxInvModalBase">฿ 0.00</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between;">
+                        <span>ภาษีมูลค่าเพิ่ม (VAT 7%):</span>
+                        <strong id="taxInvModalVat" style="color: #7D0A0A;">฿ 0.00</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="exp-modal-footer">
+                <button type="button" class="btn-save-draft" id="btnCancelTaxInvModal">ยกเลิก</button>
+                <button type="button" class="btn-save-approve" id="btnConfirmTaxInvModal">บันทึกข้อมูลใบกำกับภาษี</button>
+            </div>
+        </div>
     </div>
 
     <!-- Toast Notification Container -->
     <div id="toastNotificationContainer" class="mam-toast-container"></div>
 
     <!-- Scripts -->
-    <script src="../assets/js/auth-guard.js"></script>
-    <script src="../assets/js/doc-action-modal.js?v=15"></script>
-    <script src="../assets/js/expense-editor.js?v=16"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const catEl = document.getElementById('mainCategorySelect');
-            if (catEl && catEl.value === 'ต้นทุนสินค้า / วัตถุดิบ') {
-                catEl.value = 'ต้นทุนสินค้าและบริการ';
-            }
-        });
-    </script>
-    <script src="../assets/js/theme-manager.js"></script>
+    <script src="../assets/js/modules/doc-toast.js"></script>
+    <script src="../assets/js/auth-guard.js?v=fa7"></script>
+    <script src="../assets/js/doc-action-modal.js?v=fa7"></script>
+    <script src="../assets/js/modules/doc-branding-modal.js?v=fa6"></script>
+    <script src="../assets/js/expense-editor.js?v=fa7"></script>
+    <script src="../assets/js/theme-manager.js?v=fa7"></script>
 </body>
 </html>
-

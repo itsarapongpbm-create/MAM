@@ -6,6 +6,11 @@
 let allContacts = [];
 let currentFilter = 'ALL';
 let searchQuery = '';
+let currentPage = 1;
+let rowsPerPage = 25;
+let contactsPaginationMeta = { page: 1, limit: 25, total: 0, totalPages: 1 };
+let activeContactsAbort = null;
+let contactsSearchTimer = null;
 
 const PAGE_TYPE = window.CONTACT_PAGE_TYPE || (window.location.pathname.includes('vendors') ? 'VENDOR' : 'CUSTOMER');
 const API_URL = PAGE_TYPE === 'VENDOR' ? '/api/vendors' : '/api/customers';
@@ -27,7 +32,8 @@ function setupEventListeners() {
             document.querySelectorAll('.doc-tab-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             currentFilter = btn.dataset.filter || 'ALL';
-            renderTable();
+            currentPage = 1;
+            loadContacts({ skipStats: true });
         });
     });
 
@@ -41,7 +47,25 @@ function setupEventListeners() {
     if (searchInput) {
         searchInput.addEventListener('input', (e) => {
             searchQuery = e.target.value.trim().toLowerCase();
-            renderTable();
+            clearTimeout(contactsSearchTimer);
+            contactsSearchTimer = setTimeout(() => {
+                currentPage = 1;
+                loadContacts({ skipStats: true });
+            }, 300);
+        });
+    }
+
+    // 2b. Rows Per Page Select
+    const rowsPerPageSelect = document.getElementById('rowsPerPageSelect');
+    if (rowsPerPageSelect) {
+        if (rowsPerPageSelect.value && rowsPerPageSelect.value !== 'ALL') {
+            rowsPerPage = parseInt(rowsPerPageSelect.value, 10) || 25;
+        }
+        rowsPerPageSelect.addEventListener('change', (e) => {
+            const val = e.target.value;
+            rowsPerPage = val === 'ALL' ? 'ALL' : (parseInt(val, 10) || 25);
+            currentPage = 1;
+            loadContacts({ skipStats: true });
         });
     }
 
@@ -71,19 +95,57 @@ function setupEventListeners() {
     }
 }
 
-async function loadContacts() {
+async function fetchContactStats() {
+    try {
+        const res = await fetch(`${API_URL}/stats`);
+        if (res.ok) {
+            const stats = await res.json();
+            updateKpisAndCounters(stats);
+            return;
+        }
+    } catch (_) {}
+    updateKpisAndCounters();
+}
+
+async function loadContacts(options = {}) {
+    if (activeContactsAbort) activeContactsAbort.abort();
+    activeContactsAbort = new AbortController();
+    const signal = activeContactsAbort.signal;
+
     const tableBody = document.getElementById('contactsTableBody');
     if (tableBody) {
         tableBody.innerHTML = `<tr><td colspan="8" class="text-center" style="padding: 30px; color: #64748b;">กำลังโหลดข้อมูล...</td></tr>`;
     }
 
+    const params = new URLSearchParams();
+    if (rowsPerPage !== 'ALL') {
+        params.set('page', String(currentPage));
+        params.set('limit', String(rowsPerPage));
+        params.set('envelope', 'true');
+    }
+    if (currentFilter && currentFilter !== 'ALL') params.set('filter', currentFilter);
+    if (searchQuery) params.set('search', searchQuery);
+
+    const qs = params.toString();
+    const url = qs ? `${API_URL}?${qs}` : API_URL;
+
     try {
-        const res = await fetch(API_URL);
+        const jobs = [fetch(url, { signal })];
+        if (!options.skipStats) jobs.push(fetchContactStats());
+        const [res] = await Promise.all(jobs);
         if (!res.ok) throw new Error('ไม่สามารถดึงข้อมูลได้');
-        allContacts = await res.json();
-        updateKpisAndCounters();
+        const payload = await res.json();
+        const rows = Array.isArray(payload) ? payload : (payload.data || []);
+        const pg = payload.pagination || { page: 1, limit: rows.length || 25, total: rows.length, totalPages: 1 };
+        if (rowsPerPage !== 'ALL' && pg.total > 0 && currentPage > pg.totalPages) {
+            currentPage = pg.totalPages;
+            return loadContacts({ skipStats: true });
+        }
+        allContacts = rows;
+        contactsPaginationMeta = pg;
         renderTable();
     } catch (err) {
+        if (err && err.name === 'AbortError') return;
         console.error('Error loading contacts:', err);
         if (tableBody) {
             tableBody.innerHTML = `<tr><td colspan="8" class="text-center text-danger" style="padding: 30px;">เกิดข้อผิดพลาดในการโหลดข้อมูล: ${err.message}</td></tr>`;
@@ -105,11 +167,11 @@ function hasCredit(c) {
     return !t.includes('เงินสด') && (t.includes('วัน') || t.includes('เครดิต'));
 }
 
-function updateKpisAndCounters() {
-    const total = allContacts.length;
-    const juristicCount = allContacts.filter(isJuristic).length;
-    const individualCount = total - juristicCount;
-    const creditCount = allContacts.filter(hasCredit).length;
+function updateKpisAndCounters(stats) {
+    const total = stats ? Number(stats.total) || 0 : allContacts.length;
+    const juristicCount = stats ? Number(stats.juristic) || 0 : allContacts.filter(isJuristic).length;
+    const individualCount = stats ? Number(stats.individual) || 0 : (total - juristicCount);
+    const creditCount = stats ? Number(stats.credit) || 0 : allContacts.filter(hasCredit).length;
 
     // Update KPI Mini Cards
     const elTotal = document.getElementById('kpiTotalCount');
@@ -163,11 +225,15 @@ function getFilteredContacts() {
 
 function renderTable() {
     const tbody = document.getElementById('contactsTableBody');
+    const paginationFooter = document.getElementById('contactsPaginationFooter');
+    const selectAll = document.getElementById('selectAll');
+    if (selectAll) selectAll.checked = false;
     if (!tbody) return;
 
-    const list = getFilteredContacts();
+    const displayList = allContacts;
+    const totalItems = Number(contactsPaginationMeta.total) || displayList.length;
 
-    if (list.length === 0) {
+    if (displayList.length === 0) {
         tbody.innerHTML = `
             <tr>
                 <td colspan="8" class="text-center" style="padding: 40px; color: #94a3b8;">
@@ -179,10 +245,25 @@ function renderTable() {
                 </td>
             </tr>
         `;
+        if (paginationFooter) paginationFooter.style.display = 'none';
         return;
     }
 
-    tbody.innerHTML = list.map(c => {
+    if (paginationFooter) paginationFooter.style.display = 'flex';
+
+    const perPage = rowsPerPage === 'ALL' ? totalItems : (Number(contactsPaginationMeta.limit) || rowsPerPage);
+    const totalPages = rowsPerPage === 'ALL' ? 1 : (Number(contactsPaginationMeta.totalPages) || 1);
+    const activePage = rowsPerPage === 'ALL' ? 1 : (Number(contactsPaginationMeta.page) || currentPage);
+    const startIndex = (activePage - 1) * perPage;
+    const endIndex = Math.min(startIndex + displayList.length, totalItems);
+
+    const infoText = document.getElementById('paginationInfoText');
+    if (infoText) {
+        infoText.textContent = `แสดง ${startIndex + 1} - ${endIndex} จากทั้งหมด ${totalItems} รายการ (หน้า ${activePage}/${totalPages})`;
+    }
+    renderPaginationControls(totalPages);
+
+    tbody.innerHTML = displayList.map(c => {
         const juristic = isJuristic(c);
         const typeBadge = juristic 
             ? `<span class="badge-status-neutral" style="font-size: 11px; padding: 2px 8px; background: #e0f2fe; color: #0284c7; border: 1px solid #bae6fd; border-radius: 4px;">นิติบุคคล</span>`
@@ -249,6 +330,43 @@ function renderTable() {
         `;
     }).join('');
 }
+
+function renderPaginationControls(totalPages) {
+    const container = document.getElementById('paginationControls');
+    if (!container) return;
+
+    if (totalPages <= 1 || rowsPerPage === 'ALL') {
+        container.innerHTML = '';
+        return;
+    }
+
+    let html = '';
+    html += `<button type="button" class="page-btn" ${currentPage === 1 ? 'disabled' : ''} onclick="goToPage(1)" title="หน้าแรก">&laquo;</button>`;
+    html += `<button type="button" class="page-btn" ${currentPage === 1 ? 'disabled' : ''} onclick="goToPage(${currentPage - 1})" title="ก่อนหน้า">&lsaquo; ก่อนหน้า</button>`;
+
+    let startPage = Math.max(1, currentPage - 2);
+    let endPage = Math.min(totalPages, currentPage + 2);
+    if (currentPage <= 3) endPage = Math.min(totalPages, 5);
+    if (currentPage >= totalPages - 2) startPage = Math.max(1, totalPages - 4);
+
+    for (let p = startPage; p <= endPage; p++) {
+        html += `<button type="button" class="page-btn ${p === currentPage ? 'active' : ''}" onclick="goToPage(${p})">${p}</button>`;
+    }
+
+    html += `<button type="button" class="page-btn" ${currentPage === totalPages ? 'disabled' : ''} onclick="goToPage(${currentPage + 1})" title="ถัดไป">ถัดไป &rsaquo;</button>`;
+    html += `<button type="button" class="page-btn" ${currentPage === totalPages ? 'disabled' : ''} onclick="goToPage(${totalPages})" title="หน้าสุดท้าย">&raquo;</button>`;
+
+    container.innerHTML = html;
+}
+
+window.goToPage = function(p) {
+    currentPage = p;
+    loadContacts({ skipStats: true });
+    const tableWrapper = document.getElementById('contactsTableWrapper');
+    if (tableWrapper) {
+        tableWrapper.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+};
 
 // =========================================================================
 // Interactive Form Handlers (FlowAccount Style)
@@ -565,8 +683,19 @@ async function deleteContactItem(id, name) {
     }
 }
 
-function exportToCSV() {
-    const list = getFilteredContacts();
+async function exportToCSV() {
+    let list = allContacts;
+    try {
+        const params = new URLSearchParams();
+        if (currentFilter && currentFilter !== 'ALL') params.set('filter', currentFilter);
+        if (searchQuery) params.set('search', searchQuery);
+        const qs = params.toString();
+        const res = await fetch(qs ? `${API_URL}?${qs}` : API_URL);
+        if (res.ok) {
+            const full = await res.json();
+            if (Array.isArray(full)) list = full;
+        }
+    } catch (_) {}
     if (list.length === 0) {
         alert('ไม่มีข้อมูลสำหรับส่งออก Excel');
         return;

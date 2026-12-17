@@ -350,3 +350,253 @@
     font-size: 12px;
     color: #334155;
 }
+
+/* FlowAccount Post-Save Tabs & Action Panel */
+.exp-postsave-panel {
+    width: 100%;
+    max-width: 940px;
+    margin: 20px auto 40px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+}
+
+.exp-postsave-tabs {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+    padding: 0 16px;
+    gap: 6px;
+}
+
+.exp-postsave-tab {
+    padding: 12px 16px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #64748b;
+    background: transparent;
+    border: none;
+    border-bottom: 2.5px solid transparent;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.exp-postsave-tab:hover {
+    color: #0f172a;
+}
+
+.exp-postsave-tab.active {
+    color: var(--doc-theme-color, #7D0A0A);
+    border-bottom-color: var(--doc-theme-color, #7D0A0A);
+    background: #ffffff;
+}
+
+.exp-postsave-body {
+    padding: 18px 20px;
+}
+
+.exp-postsave-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.exp-postsave-info {
+    font-size: 13px;
+    color: #475569;
+    line-height: 1.5;
+}
+
+.exp-postsave-hint {
+    font-size: 12px;
+    color: #94a3b8;
+    margin-top: 2px;
+}
+
+.exp-wht-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 20px;
+    background: #fefce8;
+    border-top: 1px solid #fef08a;
+}
+
+.exp-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(2px);
+    z-index: 10050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.exp-modal-card {
+    background: #ffffff;
+    width: 100%;
+    max-width: 520px;
+    border-radius: 12px;
+    box-shadow: 0 20px 35px rgba(15, 23, 42, 0.25);
+    overflow: hidden;
+}
+
+.exp-modal-header {
+    padding: 14px 20px;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #f8fafc;
+}
+
+.exp-modal-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+}
+
+.exp-modal-close {
+    background: none;
+    border: none;
+    font-size: 22px;
+    line-height: 1;
+    color: #64748b;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+
+.exp-modal-close:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.exp-modal-body {
+    padding: 18px 20px;
+    max-height: 75vh;
+    overflow-y: auto;
+}
+
+.exp-modal-footer {
+    padding: 12px 20px;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.exp-field-group {
+    margin-bottom: 12px;
+}
+
+.exp-field-group label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 4px;
+}
+
+.exp-field-input {
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 13px;
+    color: #0f172a;
+    background: #ffffff;
+    box-sizing: border-box;
+}
+
+.exp-field-input:focus {
+    outline: none;
+    border-color: var(--doc-theme-color, #7D0A0A);
+}
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 0;
+    }
+
+    .no-print,
+    .exp-postsave-panel,
+    .exp-modal-overlay,
+    .exp-slip-dropzone,
+    .btn-remove-slip {
+        display: none !important;
+    }
+
+    .paper-canvas {
+        width: 100% !important;
+        max-width: 210mm !important;
+        min-height: auto !important;
+        height: auto !important;
+        padding: 10mm 12mm !important;
+        margin: 0 auto !important;
+        box-shadow: none !important;
+        border: none !important;
+        display: block !important;
+    }
+    .items-table thead { display: table-header-group !important; }
+    .items-table tbody tr,
+    .calculation-block,
+    .signatures-section {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+    }
+}
+
+/* FlowAccount Advance Unified Theme for Expense Editor */
+body.editor-page {
+    background: #f2f5f8 !important;
+}
+body.editor-page .paper-canvas {
+    max-width: 1100px !important;
+    border-radius: 10px !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+    padding: 26px 32px !important;
+}
+body.editor-page .exp-postsave-panel {
+    max-width: 1100px !important;
+}
+body.editor-page .btn-save-approve {
+    background: var(--primary-color, #7D0A0A) !important;
+    border-color: var(--primary-color, #7D0A0A) !important;
+    color: #ffffff !important;
+}
+body.editor-page .btn-save-approve:hover {
+    background: var(--primary-hover, #620808) !important;
+}
+body.editor-page .items-table thead th,
+body.editor-page .items-table thead tr {
+    background: var(--primary-color, #7D0A0A) !important;
+    color: #ffffff !important;
+}
+body.editor-page .doc-main-title,
+body.editor-page .calc-label,
+body.editor-page .exp-postsave-tab.active {
+    color: var(--primary-color, #7D0A0A) !important;
+}
+body.editor-page .exp-postsave-tab.active {
+    border-bottom-color: var(--primary-color, #7D0A0A) !important;
+}

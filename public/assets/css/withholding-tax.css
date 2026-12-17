@@ -524,26 +524,74 @@
     gap: 10px;
 }
 
+.wht-print-only {
+    display: none;
+}
+
+.wht-preview-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(2px);
+    z-index: 10080;
+    display: flex;
+    flex-direction: column;
+}
+
+.wht-preview-topbar {
+    height: 54px;
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+}
+
+.wht-preview-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px 16px 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+}
+
 /* Print Styling */
 @media print {
-    body {
+    @page {
+        size: A4 portrait;
+        margin: 8mm 10mm;
+    }
+
+    html, body {
+        width: 100% !important;
         background: #ffffff !important;
         margin: 0 !important;
         padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
     }
 
     .top-navbar,
     .sidebar-nav,
     .page-header,
     .editor-topbar,
-    .btn-action-group,
+    .editor-toolbar,
     .wht-editor-options-bar,
     .wht-item-row-action,
     .btn-add-income-row,
     .btn-quick-vendor,
     .wht-taxid-hint,
+    .wht-preview-modal-overlay,
     .no-print {
         display: none !important;
+    }
+
+    .wht-print-only {
+        display: block !important;
     }
 
     .app-layout,
@@ -555,16 +603,24 @@
     }
 
     .wht-cert-paper {
+        width: 190mm !important;
+        max-width: 190mm !important;
         border: none !important;
         box-shadow: none !important;
         padding: 0 !important;
         margin: 0 auto !important;
-        max-width: 100% !important;
+        font-size: 11.5px !important;
+        line-height: 1.35 !important;
+        box-sizing: border-box !important;
         page-break-after: always;
+        break-after: page;
+        page-break-inside: avoid;
+        break-inside: avoid;
     }
 
     .wht-cert-paper:last-child {
         page-break-after: avoid;
+        break-after: avoid;
     }
 
     .tax-digit-box {
@@ -582,4 +638,19 @@
     .wht-input-inline {
         border-bottom: none !important;
     }
+}
+
+/* MAM Unified Crimson Accent for WHT Editor Toolbar */
+body.editor-page .btn-save-approve {
+    background: var(--primary-color, #7D0A0A) !important;
+    border-color: var(--primary-color, #7D0A0A) !important;
+    color: #ffffff !important;
+}
+body.editor-page .btn-save-approve:hover {
+    background: var(--primary-hover, #620808) !important;
+}
+body.editor-page .doc-badge {
+    color: var(--primary-color, #7D0A0A) !important;
+    background: var(--primary-light, rgba(125, 10, 10, 0.08)) !important;
+    border-color: var(--primary-light-border, rgba(125, 10, 10, 0.22)) !important;
 }

@@ -25,29 +25,83 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let allReceipts = [];
     let currentFilter = 'ALL';
+    let currentPage = 1;
+    let pageLimit = 25;
+    let paginationMeta = { page: 1, limit: 25, total: 0, totalPages: 1 };
+    let activeAbort = null;
+    let searchTimer = null;
 
-    const fallbackReceipts = [];
+    function renderPaginationBar() {
+        const opts = {
+            containerId: 'receiptsPaginationBar',
+            afterElement: tableBody ? (tableBody.closest('.table-container') || tableBody.closest('table')) : null,
+            page: paginationMeta.page,
+            limit: paginationMeta.limit,
+            total: paginationMeta.total,
+            totalPages: paginationMeta.totalPages,
+            onPageChange: (p) => { currentPage = p; loadReceipts({ skipStats: true }); },
+            onLimitChange: (l) => { pageLimit = l; currentPage = 1; loadReceipts({ skipStats: true }); }
+        };
+        if (window.MamPagination) window.MamPagination.render(opts);
+        else { window.__mamPendingPaginations = window.__mamPendingPaginations || []; window.__mamPendingPaginations.push(opts); }
+    }
 
-    async function loadReceipts() {
+    async function fetchKpiAndTabs() {
         try {
-            const res = await fetch('/api/documents?type=RECEIPT');
+            const res = await fetch('/api/documents/stats?type=RECEIPT');
             if (res.ok) {
-                const data = await res.json();
-                if (Array.isArray(data)) {
-                    allReceipts = data.map(d => formatReceipt(d));
-                    updateKpiAndTabs();
-                    renderReceipts();
-                    return;
+                const stats = await res.json();
+                updateKpiAndTabs(stats);
+                return;
+            }
+        } catch (e) {}
+        updateKpiAndTabs();
+    }
+
+    async function loadReceipts(options = {}) {
+        if (activeAbort) activeAbort.abort();
+        activeAbort = new AbortController();
+        const signal = activeAbort.signal;
+
+        const searchTerm = (searchInput?.value || '').trim();
+        const params = new URLSearchParams({
+            type: 'RECEIPT',
+            page: String(currentPage),
+            limit: String(pageLimit),
+            envelope: 'true'
+        });
+        if (currentFilter && currentFilter !== 'ALL') params.set('status', currentFilter);
+        if (searchTerm) params.set('search', searchTerm);
+
+        try {
+            const jobs = [fetch(`/api/documents?${params.toString()}`, { signal })];
+            if (!options.skipStats) jobs.push(fetchKpiAndTabs());
+            const [res] = await Promise.all(jobs);
+            if (res.ok) {
+                const payload = await res.json();
+                const rows = Array.isArray(payload) ? payload : (payload.data || []);
+                const pg = payload.pagination || { page: currentPage, limit: pageLimit, total: rows.length, totalPages: 1 };
+                if (pg.total > 0 && currentPage > pg.totalPages) {
+                    currentPage = pg.totalPages;
+                    return loadReceipts({ skipStats: true });
                 }
+                allReceipts = rows.map(d => formatReceipt(d));
+                paginationMeta = pg;
+                renderReceipts();
+                renderPaginationBar();
+                return;
             }
         } catch (e) {
+            if (e && e.name === 'AbortError') return;
             console.log('Using local fallback receipts.');
         }
 
         allReceipts = [];
-        updateKpiAndTabs();
+        paginationMeta = { page: 1, limit: pageLimit, total: 0, totalPages: 1 };
         renderReceipts();
+        renderPaginationBar();
     }
+    window.loadReceipts = loadReceipts;
 
     function formatReceipt(d) {
         let statusText = 'รับชำระแล้ว';
@@ -76,24 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderReceipts() {
         if (!tableBody) return;
-        const searchTerm = (searchInput?.value || '').trim().toLowerCase();
-
-        let filtered = allReceipts;
-        if (currentFilter === 'TRANSFER') {
-            filtered = filtered.filter(r => (r.payment_method || '').includes('โอน'));
-        } else if (currentFilter === 'CHEQUE') {
-            filtered = filtered.filter(r => (r.payment_method || '').includes('เช็ค') || (r.payment_method || '').includes('สด'));
-        } else if (currentFilter === 'CANCELLED') {
-            filtered = filtered.filter(r => r.status === 'CANCELLED');
-        }
-
-        if (searchTerm) {
-            filtered = filtered.filter(r =>
-                (r.doc_number && r.doc_number.toLowerCase().includes(searchTerm)) ||
-                (r.customer_name && r.customer_name.toLowerCase().includes(searchTerm)) ||
-                (r.ref_doc_number && r.ref_doc_number.toLowerCase().includes(searchTerm))
-            );
-        }
+        const filtered = allReceipts;
 
         if (filtered.length === 0) {
             tableBody.innerHTML = `
@@ -284,6 +321,10 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                                     <span>สร้างซ้ำ</span>
                                 </a>
+                                <button type="button" class="action-menu-item" onclick="if(window.openDocHistoryDrawer) window.openDocHistoryDrawer('${r.id}', 'document')">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                                    <span>ประวัติเอกสาร</span>
+                                </button>
                                 <div class="action-menu-divider"></div>
                                 <button type="button" class="action-menu-item text-danger" onclick="deleteDocument('${r.id}', '${escapeHtml(docNum)}', '${r.status}', '${escapeHtml(r.customer_name)}', '${r.grand_total || 0}')">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -378,7 +419,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function updateKpiAndTabs() {
+    function updateKpiAndTabs(stats) {
         let totalCount = 0;
         let totalAmount = 0;
         let transferCount = 0;
@@ -388,30 +429,41 @@ document.addEventListener('DOMContentLoaded', () => {
         let cancelledCount = 0;
         let cancelledAmount = 0;
 
-        allReceipts.forEach(r => {
-            const grandTotal = Number(r.grand_total) || 0;
-            const method = r.payment_method || '';
+        if (stats && stats.counts && stats.amounts) {
+            cancelledCount = stats.counts.cancelled;
+            cancelledAmount = stats.amounts.cancelled;
+            totalCount = Math.max(0, stats.counts.all - cancelledCount);
+            totalAmount = stats.amounts.active;
+            transferCount = stats.counts.transfer;
+            transferAmount = stats.amounts.transfer;
+            cashCount = stats.counts.cheque;
+            cashAmount = stats.amounts.cheque;
+        } else {
+            allReceipts.forEach(r => {
+                const grandTotal = Number(r.grand_total) || 0;
+                const method = r.payment_method || '';
 
-            if (r.status === 'CANCELLED') {
-                cancelledCount++;
-                cancelledAmount += grandTotal;
-                return;
-            }
+                if (r.status === 'CANCELLED') {
+                    cancelledCount++;
+                    cancelledAmount += grandTotal;
+                    return;
+                }
 
-            totalCount++;
-            totalAmount += grandTotal;
+                totalCount++;
+                totalAmount += grandTotal;
 
-            if (method.includes('โอน')) {
-                transferCount++;
-                transferAmount += grandTotal;
-            } else if (method.includes('เช็ค') || method.includes('สด')) {
-                cashCount++;
-                cashAmount += grandTotal;
-            } else {
-                transferCount++;
-                transferAmount += grandTotal;
-            }
-        });
+                if (method.includes('โอน')) {
+                    transferCount++;
+                    transferAmount += grandTotal;
+                } else if (method.includes('เช็ค') || method.includes('สด')) {
+                    cashCount++;
+                    cashAmount += grandTotal;
+                } else {
+                    transferCount++;
+                    transferAmount += grandTotal;
+                }
+            });
+        }
 
         const elTotalCount = document.getElementById('kpiReceiptTotalCount');
         const elTotalAmt = document.getElementById('kpiReceiptTotalAmount');
@@ -465,13 +517,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     currentFilter = 'ALL';
                 }
             }
-            renderReceipts();
+            currentPage = 1;
+            loadReceipts({ skipStats: true });
         });
     });
 
     if (searchInput) {
         searchInput.addEventListener('input', () => {
-            renderReceipts();
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                currentPage = 1;
+                loadReceipts({ skipStats: true });
+            }, 300);
         });
     }
 
@@ -548,17 +605,14 @@ window.toggleRelatedPopover = function(btn, event) {
     }
 };
 
-window.shareDocument = function(docNum, id) {
-    const shareUrl = `${window.location.origin}/documents/print.html?id=${id}`;
-    if (navigator.clipboard) {
-        navigator.clipboard.writeText(shareUrl).then(() => {
-            showToast('คัดลอกลิงก์สำเร็จ', `คัดลอกลิงก์สำหรับแชร์ใบเสร็จรับเงิน ${docNum} เรียบร้อยแล้ว`, 'success');
-        }).catch(() => {
-            prompt(`ลิงก์สำหรับแชร์ใบเสร็จรับเงิน ${docNum}:`, shareUrl);
-        });
-    } else {
-        prompt(`ลิงก์สำหรับแชร์ใบเสร็จรับเงิน ${docNum}:`, shareUrl);
+window.shareDocument = async function(docNum, id) {
+    if (typeof window.openDocShareModal === 'function') {
+        return window.openDocShareModal(id, docNum);
     }
+    const res = await fetch(`/api/documents/${encodeURIComponent(id)}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expires_days: 30 }) });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || 'ไม่สามารถสร้างลิงก์แชร์ได้');
+    prompt(`ลิงก์สำหรับแชร์ใบเสร็จรับเงิน ${docNum}:`, data.share_url);
 };
 
 window.deleteDocument = async function(id, docNum, status, customerName = '-', grandTotal = 0) {

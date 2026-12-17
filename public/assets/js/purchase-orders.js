@@ -57,54 +57,122 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function loadPOs() {
+    let currentPage = 1;
+    let pageLimit = 25;
+    let paginationMeta = { page: 1, limit: 25, total: 0, totalPages: 1 };
+    let activeAbort = null;
+    let searchTimer = null;
+
+    function renderPaginationBar() {
+        const opts = {
+            containerId: 'purchaseOrdersPaginationBar',
+            afterElement: tableBody ? (tableBody.closest('.table-container') || tableBody.closest('table')) : null,
+            page: paginationMeta.page,
+            limit: paginationMeta.limit,
+            total: paginationMeta.total,
+            totalPages: paginationMeta.totalPages,
+            onPageChange: (p) => { currentPage = p; loadPOs({ skipStats: true }); },
+            onLimitChange: (l) => { pageLimit = l; currentPage = 1; loadPOs({ skipStats: true }); }
+        };
+        if (window.MamPagination) window.MamPagination.render(opts);
+        else { window.__mamPendingPaginations = window.__mamPendingPaginations || []; window.__mamPendingPaginations.push(opts); }
+    }
+
+    async function fetchKpis() {
         try {
-            const res = await fetch('/api/documents?type=PURCHASE_ORDER');
+            const res = await fetch('/api/documents/stats?type=PURCHASE_ORDER');
             if (res.ok) {
-                const data = await res.json();
-                allPOs = Array.isArray(data) ? data : [];
-                updateKpis();
+                const stats = await res.json();
+                updateKpis(stats);
+                return;
+            }
+        } catch (e) {}
+        updateKpis();
+    }
+
+    async function loadPOs(options = {}) {
+        if (activeAbort) activeAbort.abort();
+        activeAbort = new AbortController();
+        const signal = activeAbort.signal;
+
+        const searchTerm = (searchInput?.value || '').trim();
+        const params = new URLSearchParams({
+            type: 'PURCHASE_ORDER',
+            page: String(currentPage),
+            limit: String(pageLimit),
+            envelope: 'true'
+        });
+        if (currentFilter && currentFilter !== 'ALL') params.set('status', currentFilter);
+        if (searchTerm) params.set('search', searchTerm);
+
+        try {
+            const jobs = [fetch(`/api/documents?${params.toString()}`, { signal })];
+            if (!options.skipStats) jobs.push(fetchKpis());
+            const [res] = await Promise.all(jobs);
+            if (res.ok) {
+                const payload = await res.json();
+                const rows = Array.isArray(payload) ? payload : (payload.data || []);
+                const pg = payload.pagination || { page: currentPage, limit: pageLimit, total: rows.length, totalPages: 1 };
+                if (pg.total > 0 && currentPage > pg.totalPages) {
+                    currentPage = pg.totalPages;
+                    return loadPOs({ skipStats: true });
+                }
+                allPOs = rows;
+                paginationMeta = pg;
                 renderPOs();
+                renderPaginationBar();
                 return;
             }
         } catch (e) {
+            if (e && e.name === 'AbortError') return;
             console.error('Failed to load purchase orders from API:', e);
         }
         allPOs = [];
-        updateKpis();
+        paginationMeta = { page: 1, limit: pageLimit, total: 0, totalPages: 1 };
         renderPOs();
+        renderPaginationBar();
     }
     window.loadPOs = loadPOs;
 
-    function updateKpis() {
-        const total = allPOs.length;
-        const totalAmount = allPOs.reduce((acc, d) => acc + (d.status !== 'CANCELLED' && d.status !== 'REJECTED' ? (d.grand_total || 0) : 0), 0);
-
-        const waitingDocs = allPOs.filter(d => d.status === 'WAITING_APPROVAL' || d.status === 'WAITING');
-        const approvedDocs = allPOs.filter(d => d.status === 'APPROVED');
-        const completedDocs = allPOs.filter(d => d.status === 'COMPLETED');
-        const draftDocs = allPOs.filter(d => d.status === 'DRAFT');
-        const cancelledDocs = allPOs.filter(d => d.status === 'CANCELLED' || d.status === 'REJECTED');
+    function updateKpis(stats) {
+        let total, totalAmount, waitingCount, approvedCount, completedCount, draftCount, cancelledCount;
+        if (stats && stats.counts && stats.amounts) {
+            total = stats.counts.all;
+            totalAmount = stats.amounts.active;
+            waitingCount = stats.counts.waiting;
+            approvedCount = stats.counts.approved_only;
+            completedCount = stats.counts.completed;
+            draftCount = stats.counts.draft;
+            cancelledCount = stats.counts.cancelled;
+        } else {
+            total = allPOs.length;
+            totalAmount = allPOs.reduce((acc, d) => acc + (d.status !== 'CANCELLED' && d.status !== 'REJECTED' ? (d.grand_total || 0) : 0), 0);
+            waitingCount = allPOs.filter(d => d.status === 'WAITING_APPROVAL' || d.status === 'WAITING').length;
+            approvedCount = allPOs.filter(d => d.status === 'APPROVED').length;
+            completedCount = allPOs.filter(d => d.status === 'COMPLETED').length;
+            draftCount = allPOs.filter(d => d.status === 'DRAFT').length;
+            cancelledCount = allPOs.filter(d => d.status === 'CANCELLED' || d.status === 'REJECTED').length;
+        }
 
         // KPI Cards
         if (kpiTotalCount) kpiTotalCount.textContent = `${total} รายการ`;
         if (kpiTotalSum) kpiTotalSum.textContent = `รวมมูลค่า ฿ ${totalAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-        if (kpiWaitingCount) kpiWaitingCount.textContent = `${waitingDocs.length} รายการ`;
-        if (kpiApprovedCount) kpiApprovedCount.textContent = `${approvedDocs.length} รายการ`;
-        if (kpiCompletedCount) kpiCompletedCount.textContent = `${completedDocs.length} รายการ`;
+        if (kpiWaitingCount) kpiWaitingCount.textContent = `${waitingCount} รายการ`;
+        if (kpiApprovedCount) kpiApprovedCount.textContent = `${approvedCount} รายการ`;
+        if (kpiCompletedCount) kpiCompletedCount.textContent = `${completedCount} รายการ`;
 
         // Tab Counts
         if (countAll) countAll.textContent = total;
-        if (countWaiting) countWaiting.textContent = waitingDocs.length;
-        if (countApproved) countApproved.textContent = approvedDocs.length;
-        if (countCompleted) countCompleted.textContent = completedDocs.length;
-        if (countDraft) countDraft.textContent = draftDocs.length;
-        if (countCancelled) countCancelled.textContent = cancelledDocs.length;
+        if (countWaiting) countWaiting.textContent = waitingCount;
+        if (countApproved) countApproved.textContent = approvedCount;
+        if (countCompleted) countCompleted.textContent = completedCount;
+        if (countDraft) countDraft.textContent = draftCount;
+        if (countCancelled) countCancelled.textContent = cancelledCount;
 
         // Sidebar Badge
         if (poCountBadge) {
-            if (waitingDocs.length > 0) {
-                poCountBadge.textContent = waitingDocs.length;
+            if (waitingCount > 0) {
+                poCountBadge.textContent = waitingCount;
                 poCountBadge.style.display = 'inline-block';
             } else {
                 poCountBadge.style.display = 'none';
@@ -114,26 +182,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderPOs() {
         if (!tableBody) return;
-        const searchTerm = (searchInput?.value || '').trim().toLowerCase();
-
-        let filtered = allPOs;
-        if (currentFilter !== 'ALL') {
-            if (currentFilter === 'WAITING_APPROVAL') {
-                filtered = filtered.filter(po => po.status === 'WAITING_APPROVAL' || po.status === 'WAITING');
-            } else if (currentFilter === 'CANCELLED') {
-                filtered = filtered.filter(po => po.status === 'CANCELLED' || po.status === 'REJECTED');
-            } else {
-                filtered = filtered.filter(po => po.status === currentFilter);
-            }
-        }
-
-        if (searchTerm) {
-            filtered = filtered.filter(po =>
-                (po.doc_number && po.doc_number.toLowerCase().includes(searchTerm)) ||
-                (po.customer_name && po.customer_name.toLowerCase().includes(searchTerm)) ||
-                (po.ref_doc_number && po.ref_doc_number.toLowerCase().includes(searchTerm))
-            );
-        }
+        const filtered = allPOs;
 
         if (filtered.length === 0) {
             tableBody.innerHTML = `
@@ -217,6 +266,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 statusBtnText = 'รับของครบแล้ว';
                 statusMenuItems = `
                     <div class="status-menu-header">เอกสารและประวัติที่เกี่ยวข้อง</div>
+                    <a href="../expenses/expense-new.html?from_po=${encodeURIComponent(docNum)}" class="status-menu-item text-success">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                        <span>สร้างบันทึกค่าใช้จ่าย (EXP)</span>
+                    </a>
                     <a href="../expenses/expenses.html?search=${encodeURIComponent(docNum)}" class="status-menu-item">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 1-2 2v16a2 2 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
                         <span>ดูบันทึกค่าใช้จ่าย (Expenses)</span>
@@ -235,6 +288,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>ตรวจรับของเข้าสต็อก (Goods Receipt)</span>
                     </button>
+                    <a href="../expenses/expense-new.html?from_po=${encodeURIComponent(docNum)}" class="status-menu-item" style="color:#0284c7; font-weight:600;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+                        <span>สร้างบันทึกค่าใช้จ่าย (EXP)</span>
+                    </a>
                     <div class="status-menu-divider"></div>
                     <button type="button" class="status-menu-item text-danger btn-po-action" data-action="cancel" data-id="${po.id}" data-num="${escapeHtml(docNum)}" data-vendor="${escapeHtml(vendorName)}" data-total="${po.grand_total || 0}">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -360,14 +417,19 @@ document.addEventListener('DOMContentLoaded', () => {
             tabButtons.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             currentFilter = btn.getAttribute('data-filter') || 'ALL';
-            renderPOs();
+            currentPage = 1;
+            loadPOs({ skipStats: true });
         });
     });
 
     // Search Input
     if (searchInput) {
         searchInput.addEventListener('input', () => {
-            renderPOs();
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                currentPage = 1;
+                loadPOs({ skipStats: true });
+            }, 300);
         });
     }
 
@@ -405,6 +467,9 @@ document.addEventListener('DOMContentLoaded', () => {
 // =============================================================================
 
 window.toggleStatusDropdown = function(btn, event) {
+    if (window.toggleSmartDropdown) {
+        return window.toggleSmartDropdown(btn, event, '.status-dropdown-menu', '.status-split-btn-group');
+    }
     if (event) {
         event.stopPropagation();
         event.preventDefault();
@@ -440,6 +505,9 @@ window.toggleStatusDropdown = function(btn, event) {
 };
 
 window.toggleActionMenu = function(btn, event) {
+    if (window.toggleSmartDropdown) {
+        return window.toggleSmartDropdown(btn, event, '.action-menu-dropdown', '.action-dropdown-container');
+    }
     if (event) {
         event.stopPropagation();
         event.preventDefault();
@@ -474,22 +542,14 @@ window.toggleActionMenu = function(btn, event) {
     }
 };
 
-// Share document link helper
-window.shareDocument = function(docNum, id) {
-    const shareUrl = `${window.location.origin}/documents/print.html?id=${id}`;
-    if (navigator.clipboard) {
-        navigator.clipboard.writeText(shareUrl).then(() => {
-            if (window.showToast) {
-                window.showToast('คัดลอกลิงก์สำเร็จ', `คัดลอกลิงก์สำหรับใบสั่งซื้อ ${docNum} เรียบร้อยแล้ว`, 'success');
-            } else {
-                alert(`คัดลอกลิงก์: ${shareUrl}`);
-            }
-        }).catch(() => {
-            prompt(`ลิงก์สำหรับแชร์ใบสั่งซื้อ ${docNum}:`, shareUrl);
-        });
-    } else {
-        prompt(`ลิงก์สำหรับแชร์ใบสั่งซื้อ ${docNum}:`, shareUrl);
+window.shareDocument = async function(docNum, id) {
+    if (typeof window.openDocShareModal === 'function') {
+        return window.openDocShareModal(id, docNum);
     }
+    const res = await fetch(`/api/documents/${encodeURIComponent(id)}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expires_days: 30 }) });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || 'ไม่สามารถสร้างลิงก์แชร์ได้');
+    prompt(`ลิงก์สำหรับแชร์ใบสั่งซื้อ ${docNum}:`, data.share_url);
 };
 
 // Delete / Cancel document helper with Action Modal Dialog & Toast

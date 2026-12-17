@@ -5,6 +5,7 @@
 
 const db = require('../config/db');
 const { getType } = require('../document-types');
+const { getBangkokPeriodYm } = require('../utils/datetime');
 
 async function syncDocumentSequences() {
     const docs = await db.allAsync(`SELECT doc_type, doc_number FROM documents WHERE doc_number IS NOT NULL`);
@@ -28,10 +29,7 @@ async function syncDocumentSequences() {
 async function getNextDocNumber(companyId = 1, docType, issueDate = null) {
     const typeDef = getType(docType);
     const prefix = typeDef ? typeDef.prefix : 'DOC';
-    const dateObj = issueDate ? new Date(issueDate) : new Date();
-    const yyyy = dateObj.getFullYear();
-    const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
-    const period = `${yyyy}${mm}`;
+    const period = getBangkokPeriodYm(issueDate || new Date());
 
     await db.runAsync(`
         INSERT INTO document_sequences (company_id, doc_type, period, last_no)
@@ -51,10 +49,7 @@ async function getNextDocNumber(companyId = 1, docType, issueDate = null) {
 async function peekNextDocNumber(companyId = 1, docType, issueDate = null) {
     const typeDef = getType(docType);
     const prefix = typeDef ? typeDef.prefix : 'DOC';
-    const dateObj = issueDate ? new Date(issueDate) : new Date();
-    const yyyy = dateObj.getFullYear();
-    const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
-    const period = `${yyyy}${mm}`;
+    const period = getBangkokPeriodYm(issueDate || new Date());
 
     const row = await db.getAsync(`
         SELECT last_no FROM document_sequences WHERE company_id = ? AND doc_type = ? AND period = ?

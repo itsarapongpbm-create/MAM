@@ -6,6 +6,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const { requireAuth, requireRole } = require('../middleware/auth.middleware');
 const {
     getShopeeConfig,
     getAuthorizeUrl,
@@ -17,8 +18,10 @@ const {
     handleShopeeWebhook
 } = require('../services/shopee.service');
 
+const allowUnverifiedWebhooks = process.env.NODE_ENV !== 'production' && process.env.ALLOW_UNVERIFIED_WEBHOOKS === 'true';
+
 // 1. ตรวจสอบสถานะการเชื่อมต่อ Shopee และสรุปการผูก SKU
-router.get('/status', async (_req, res) => {
+router.get('/status', requireAuth, requireRole('ADMIN', 'ACCOUNTANT'), async (_req, res) => {
     try {
         const cfg = getShopeeConfig();
         const conn = await getConnection();
@@ -48,7 +51,7 @@ router.get('/status', async (_req, res) => {
 });
 
 // 2. สร้างลิงก์ OAuth2 เพื่อให้เจ้าของร้านกดอนุญาตเชื่อมต่อ Shopee
-router.get('/auth-url', (req, res) => {
+router.get('/auth-url', requireAuth, requireRole('ADMIN', 'ACCOUNTANT'), (req, res) => {
     try {
         const url = getAuthorizeUrl(req.query.redirect);
         res.json({ url });
@@ -71,8 +74,8 @@ router.get('/callback', async (req, res) => {
     }
 });
 
-// 4. ยกเลิกการเชื่อมต่อ Shopee
-router.post('/disconnect', async (_req, res) => {
+// 4. ยกเลิกการเชื่อมต่อ Shopee (ADMIN เท่านั้น)
+router.post('/disconnect', requireAuth, requireRole('ADMIN'), async (_req, res) => {
     try {
         await upsertConnection({ status: 'DISCONNECTED', accessToken: '', refreshToken: '', lastError: null });
         await db.runAsync("UPDATE channel_connections SET access_token = NULL, refresh_token = NULL, status = 'DISCONNECTED' WHERE channel = 'SHOPEE'");
@@ -83,7 +86,7 @@ router.post('/disconnect', async (_req, res) => {
 });
 
 // 5. ดึงรายการผูก SKU (MAM SKU <-> Shopee Item ID / Model ID)
-router.get('/mappings', async (_req, res) => {
+router.get('/mappings', requireAuth, requireRole('ADMIN', 'ACCOUNTANT'), async (_req, res) => {
     try {
         const rows = await db.allAsync(`
             SELECT m.*,
@@ -106,7 +109,7 @@ router.get('/mappings', async (_req, res) => {
 });
 
 // 6. เพิ่มหรือแก้ไขการผูก SKU Shopee + Buffer Stock
-router.post('/mappings', async (req, res) => {
+router.post('/mappings', requireAuth, requireRole('ADMIN', 'ACCOUNTANT'), async (req, res) => {
     try {
         const {
             mam_sku,
@@ -156,7 +159,7 @@ router.post('/mappings', async (req, res) => {
 });
 
 // 7. ลบการผูก SKU
-router.delete('/mappings/:id', async (req, res) => {
+router.delete('/mappings/:id', requireAuth, requireRole('ADMIN', 'ACCOUNTANT'), async (req, res) => {
     try {
         await db.runAsync('DELETE FROM channel_sku_mappings WHERE id = ?', [Number(req.params.id)]);
         res.json({ success: true });
@@ -166,7 +169,7 @@ router.delete('/mappings/:id', async (req, res) => {
 });
 
 // 8. สั่ง Sync สต็อกไปยัง Shopee ทันที (รายตัวหรือทั้งหมด)
-router.post('/sync-stock', async (req, res) => {
+router.post('/sync-stock', requireAuth, requireRole('ADMIN', 'ACCOUNTANT'), async (req, res) => {
     try {
         const { mapping_id } = req.body || {};
         const mappings = mapping_id
@@ -184,7 +187,7 @@ router.post('/sync-stock', async (req, res) => {
 });
 
 // 9. ดูประวัติการ Sync สต็อกและ Webhook Logs
-router.get('/logs', async (req, res) => {
+router.get('/logs', requireAuth, requireRole('ADMIN', 'ACCOUNTANT'), async (req, res) => {
     try {
         const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 40));
         const rows = await db.allAsync(`SELECT * FROM stock_sync_logs ORDER BY id DESC LIMIT ${limit}`);
@@ -202,8 +205,12 @@ router.post('/webhook', async (req, res) => {
         const rawBody = req.rawBody || JSON.stringify(req.body || {});
         const fullUrl = `${req.protocol}://${req.get('host')}${req.originalUrl}`;
 
-        // หากตั้งค่า SHOPEE_PARTNER_KEY แล้ว ให้ตรวจลายเซ็น HMAC-SHA256 เสมอ
-        if (cfg.partnerKey && !verifyWebhookSignature(fullUrl, rawBody, sig)) {
+        // Fail-Closed: ต้องตั้งค่า SHOPEE_PARTNER_KEY และผ่านการตรวจลายเซ็น HMAC-SHA256 เสมอ
+        if (!cfg.partnerKey) {
+            if (!allowUnverifiedWebhooks) {
+                return res.status(503).json({ error: 'Shopee webhook signature verification is not configured (missing SHOPEE_PARTNER_KEY)' });
+            }
+        } else if (!verifyWebhookSignature(fullUrl, rawBody, sig)) {
             return res.status(401).json({ error: 'Invalid Shopee webhook signature' });
         }
 

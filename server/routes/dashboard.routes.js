@@ -6,22 +6,56 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const {
+    getBangkokDateString,
+    getBangkokYear,
+    getBangkokMonth,
+    getBangkokDateOffset
+} = require('../utils/datetime');
 
-// ดึงตัวชี้วัดแดชบอร์ด รายได้ ค่าใช้จ่าย กำไรสุทธิ ลูกหนี้ค้างรับ กราฟแนวโน้ม และแยกหมวดหมู่
+const { getNotificationsForUser } = require('../services/notifications.service');
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+// สูตรมูลค่าก่อน VAT แบบ Portable (รองรับทั้ง SQLite และ PostgreSQL)
+const DOC_EX_VAT_EXPR = `
+    CASE
+        WHEN COALESCE(grand_total, 0) > 0 THEN (grand_total - COALESCE(vat_amount, 0))
+        WHEN (COALESCE(subtotal, 0) - COALESCE(discount_amount, 0)) > 0 THEN (COALESCE(subtotal, 0) - COALESCE(discount_amount, 0))
+        ELSE 0
+    END
+`;
+
+const DOC_SIGNED_REVENUE_EXPR = `
+    CASE
+        WHEN doc_type = 'CREDIT_NOTE' THEN -(${DOC_EX_VAT_EXPR})
+        ELSE (${DOC_EX_VAT_EXPR})
+    END
+`;
+
+const EXP_EX_VAT_EXPR = `
+    CASE
+        WHEN vat_type = 'include' THEN (COALESCE(subtotal, 0) - COALESCE(vat_amount, 0))
+        WHEN COALESCE(subtotal, 0) > 0 THEN subtotal
+        ELSE (COALESCE(net_total, 0) + COALESCE(wht_amount, 0) - COALESCE(vat_amount, 0))
+    END
+`;
+
+// ดึงตัวชี้วัดแดชบอร์ด รายได้สุทธิก่อน VAT (หัก CN / บวก DN), ต้นทุนขาย (COGS), ค่าใช้จ่ายก่อน VAT, กำไรสุทธิ, ลูกหนี้/เจ้าหนี้ และธนาคาร
 router.get('/metrics', async (req, res) => {
     try {
         const period = req.query.period || 'this_month';
-        const now = new Date();
-        const todayStr = now.toISOString().split('T')[0];
-        const curYear = now.getFullYear();
-        const curMonth = String(now.getMonth() + 1).padStart(2, '0');
+        const todayStr = getBangkokDateString();
+        const curYear = getBangkokYear();
+        const curMonthNum = getBangkokMonth(); // 1-12
+        const curMonth = String(curMonthNum).padStart(2, '0');
         const curYm = `${curYear}-${curMonth}`;
 
-        const prevDate = new Date(curYear, now.getMonth() - 1, 1);
-        const prevYm = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+        const prevDate = new Date(Date.UTC(curYear, curMonthNum - 2, 1));
+        const prevYm = `${prevDate.getUTCFullYear()}-${String(prevDate.getUTCMonth() + 1).padStart(2, '0')}`;
 
-        const prev2Date = new Date(curYear, now.getMonth() - 2, 1);
-        const prev2Ym = `${prev2Date.getFullYear()}-${String(prev2Date.getMonth() + 1).padStart(2, '0')}`;
+        const prev2Date = new Date(Date.UTC(curYear, curMonthNum - 3, 1));
+        const prev2Ym = `${prev2Date.getUTCFullYear()}-${String(prev2Date.getUTCMonth() + 1).padStart(2, '0')}`;
 
         const monthsFullTh = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 
@@ -29,21 +63,21 @@ router.get('/metrics', async (req, res) => {
         let expDateFilter = `strftime('%Y-%m', transaction_date) = '${curYm}'`;
         let prevDocDateFilter = `strftime('%Y-%m', issue_date) = '${prevYm}'`;
         let prevExpDateFilter = `strftime('%Y-%m', transaction_date) = '${prevYm}'`;
-        let periodLabel = `เดือนนี้ (${monthsFullTh[now.getMonth()]} ${curYear})`;
+        let periodLabel = `เดือนนี้ (${monthsFullTh[curMonthNum - 1]} ${curYear})`;
 
         if (period === 'last_month') {
             docDateFilter = `strftime('%Y-%m', issue_date) = '${prevYm}'`;
             expDateFilter = `strftime('%Y-%m', transaction_date) = '${prevYm}'`;
             prevDocDateFilter = `strftime('%Y-%m', issue_date) = '${prev2Ym}'`;
             prevExpDateFilter = `strftime('%Y-%m', transaction_date) = '${prev2Ym}'`;
-            periodLabel = `เดือนที่แล้ว (${monthsFullTh[prevDate.getMonth()]} ${prevDate.getFullYear()})`;
+            periodLabel = `เดือนที่แล้ว (${monthsFullTh[prevDate.getUTCMonth()]} ${prevDate.getUTCFullYear()})`;
         } else if (period === 'this_quarter') {
-            const qIndex = Math.floor(now.getMonth() / 3);
+            const qIndex = Math.floor((curMonthNum - 1) / 3);
             const qStartM = String(qIndex * 3 + 1).padStart(2, '0');
             const qEndM = String(qIndex * 3 + 3).padStart(2, '0');
-            const prevQDate = new Date(curYear, (qIndex - 1) * 3, 1);
-            const prevQYear = prevQDate.getFullYear();
-            const prevQIdx = Math.floor(prevQDate.getMonth() / 3);
+            const prevQDate = new Date(Date.UTC(curYear, (qIndex - 1) * 3, 1));
+            const prevQYear = prevQDate.getUTCFullYear();
+            const prevQIdx = Math.floor(prevQDate.getUTCMonth() / 3);
             const prevQStartM = String(prevQIdx * 3 + 1).padStart(2, '0');
             const prevQEndM = String(prevQIdx * 3 + 3).padStart(2, '0');
 
@@ -60,95 +94,117 @@ router.get('/metrics', async (req, res) => {
             periodLabel = `ทั้งปี ${curYear}`;
         }
 
-        // เงื่อนไขกรองเฉพาะเอกสารขายที่รับรู้รายได้จริง (ไม่นับซ้ำกับ QUOTATION, BILLING_NOTE, PURCHASE_ORDER)
+        // เงื่อนไขกรองเฉพาะเอกสารขายที่รับรู้รายได้จริง (รวม DN และหัก CN, ไม่รวม QUOTATION/BILLING_NOTE/PO/DRAFT/CANCELLED)
         const revenueDocFilter = `(
-            (doc_type IN ('TAX_INVOICE', 'CASH_SALE') AND status IN ('ISSUED', 'PARTIAL_PAID', 'PAID', 'COMPLETED'))
+            (doc_type IN ('TAX_INVOICE', 'CASH_SALE', 'DEBIT_NOTE') AND status IN ('ISSUED', 'PARTIAL_PAID', 'PAID', 'COMPLETED'))
+            OR
+            (doc_type = 'CREDIT_NOTE' AND status IN ('ISSUED', 'PARTIAL_PAID', 'PAID', 'REFUNDED', 'COMPLETED'))
             OR
             (doc_type = 'RECEIPT' AND status IN ('ISSUED', 'PARTIAL_PAID', 'PAID', 'COMPLETED') AND (ref_doc_number IS NULL OR (ref_doc_number NOT LIKE 'INV%' AND ref_doc_number NOT IN (SELECT doc_number FROM documents WHERE doc_type = 'TAX_INVOICE' AND doc_number IS NOT NULL))))
         )`;
 
-        // 1. รายได้งวดปัจจุบัน (Current Period Revenue)
+        // 1. รายได้สุทธิก่อน VAT งวดปัจจุบัน (หักใบลดหนี้ CN และบวกใบเพิ่มหนี้ DN)
         const revRow = await db.getAsync(`
-            SELECT 
+            SELECT
                 COUNT(*) as count,
-                COALESCE(SUM(grand_total), 0) as total
-            FROM documents 
+                COALESCE(SUM(${DOC_SIGNED_REVENUE_EXPR}), 0) as total,
+                COALESCE(SUM(CASE WHEN doc_type = 'CREDIT_NOTE' THEN ${DOC_EX_VAT_EXPR} ELSE 0 END), 0) as cn_total,
+                COALESCE(SUM(CASE WHEN doc_type = 'DEBIT_NOTE' THEN ${DOC_EX_VAT_EXPR} ELSE 0 END), 0) as dn_total,
+                COALESCE(SUM(CASE WHEN doc_type = 'CREDIT_NOTE' THEN -COALESCE(vat_amount, 0) ELSE COALESCE(vat_amount, 0) END), 0) as output_vat
+            FROM documents
             WHERE (${docDateFilter}) AND ${revenueDocFilter}
         `);
 
-        // รายได้งวดก่อนหน้า (Previous Period Revenue สำหรับเทียบ % เติบโต)
+        // รายได้สุทธิก่อน VAT งวดก่อนหน้า
         const prevRevRow = await db.getAsync(`
-            SELECT COALESCE(SUM(grand_total), 0) as total
-            FROM documents 
+            SELECT COALESCE(SUM(${DOC_SIGNED_REVENUE_EXPR}), 0) as total
+            FROM documents
             WHERE (${prevDocDateFilter}) AND ${revenueDocFilter}
         `);
 
-        const curRevenue = revRow ? revRow.total : 0;
-        const prevRevenue = prevRevRow ? prevRevRow.total : 0;
+        const curRevenue = round2(revRow ? revRow.total : 0);
+        const prevRevenue = round2(prevRevRow ? prevRevRow.total : 0);
         let revGrowth = prevRevenue > 0 ? ((curRevenue - prevRevenue) / prevRevenue * 100) : 0;
 
-        // 2. ลูกหนี้การค้าค้างรับ (Uncollected Receivables - กรองเฉพาะ TAX_INVOICE ที่ค้างรับ และใช้ยอดคงค้างจริง)
+        // 1.5 ต้นทุนสินค้าขาย (COGS) จากบัตรคุมสต็อก (stock_movements) ในงวดปัจจุบัน
+        const cogsDateFilter = docDateFilter.replace(/issue_date/g, 'created_at');
+        const cogsRow = await db.getAsync(`
+            SELECT COALESCE(SUM(
+                CASE
+                    WHEN movement_type = 'OUT_SALE' THEN ABS(change_qty) * COALESCE(unit_cost, 0)
+                    WHEN movement_type = 'RETURN' THEN -(ABS(change_qty) * COALESCE(unit_cost, 0))
+                    ELSE 0
+                END
+            ), 0) as total_cogs
+            FROM stock_movements
+            WHERE (${cogsDateFilter})
+              AND ref_doc_type IN ('TAX_INVOICE', 'CASH_SALE', 'CHANNEL_ORDER')
+        `);
+        const curCogs = round2(Math.max(0, cogsRow ? cogsRow.total_cogs : 0));
+
+        // 2. ลูกหนี้การค้าค้างรับ (Uncollected Receivables - เฉพาะ TAX_INVOICE ที่ค้างรับ)
         const recRow = await db.getAsync(`
-            SELECT 
+            SELECT
                 COUNT(*) as count,
                 COALESCE(SUM(COALESCE(NULLIF(balance_due, 0), grand_total)), 0) as total,
                 SUM(CASE WHEN due_date IS NOT NULL AND due_date < ? THEN 1 ELSE 0 END) as overdue_count
-            FROM documents 
+            FROM documents
             WHERE doc_type = 'TAX_INVOICE' AND status IN ('ISSUED', 'PARTIAL_PAID')
         `, [todayStr]);
 
-        // 3. ค่าใช้จ่ายงวดปัจจุบัน (Current Period Expenses - ไม่รวมบิลร่าง DRAFT)
+        // 3. ค่าใช้จ่ายดำเนินงานก่อน VAT งวดปัจจุบัน (ไม่รวม DRAFT และ CANCELLED)
         const expRow = await db.getAsync(`
-            SELECT 
+            SELECT
                 COUNT(*) as count,
-                COALESCE(SUM(net_total), 0) as total
-            FROM expenses 
-            WHERE (${expDateFilter}) AND payment_status != 'DRAFT'
+                COALESCE(SUM(${EXP_EX_VAT_EXPR}), 0) as total,
+                COALESCE(SUM(COALESCE(vat_amount, 0)), 0) as input_vat
+            FROM expenses
+            WHERE (${expDateFilter}) AND payment_status NOT IN ('DRAFT', 'CANCELLED')
         `);
 
         // ค่าใช้จ่ายงวดก่อนหน้า
         const prevExpRow = await db.getAsync(`
-            SELECT COALESCE(SUM(net_total), 0) as total
-            FROM expenses 
-            WHERE (${prevExpDateFilter}) AND payment_status != 'DRAFT'
+            SELECT COALESCE(SUM(${EXP_EX_VAT_EXPR}), 0) as total
+            FROM expenses
+            WHERE (${prevExpDateFilter}) AND payment_status NOT IN ('DRAFT', 'CANCELLED')
         `);
 
-        const curExpenses = expRow ? expRow.total : 0;
-        const prevExpenses = prevExpRow ? prevExpRow.total : 0;
+        const curExpenses = round2(expRow ? expRow.total : 0);
+        const prevExpenses = round2(prevExpRow ? prevExpRow.total : 0);
         let expGrowth = prevExpenses > 0 ? ((curExpenses - prevExpenses) / prevExpenses * 100) : 0;
 
         // 4. เจ้าหนี้การค้าค้างจ่าย (Accounts Payable)
-        const in7DaysDate = new Date(Date.now() + 7 * 86400000);
-        const in7DaysStr = in7DaysDate.toISOString().split('T')[0];
+        const in7DaysStr = getBangkokDateOffset(7);
         const payRow = await db.getAsync(`
-            SELECT 
+            SELECT
                 COUNT(*) as count,
-                COALESCE(SUM(net_total), 0) as total,
+                COALESCE(SUM(COALESCE(NULLIF(balance_due, 0), net_total)), 0) as total,
                 SUM(CASE WHEN due_date IS NOT NULL AND due_date <= ? THEN 1 ELSE 0 END) as due_soon_count
-            FROM expenses 
-            WHERE payment_status = 'UNPAID'
+            FROM expenses
+            WHERE payment_status IN ('UNPAID', 'PARTIAL_PAID')
         `, [in7DaysStr]);
 
-        // 5. กำไรสุทธิและอัตรากำไร (Net Profit & Margin)
-        const netProfit = curRevenue - curExpenses;
+        // 5. กำไรขั้นต้น (Gross Profit) และกำไรสุทธิ (Net Profit) ก่อน VAT
+        const grossProfit = round2(curRevenue - curCogs);
+        const netProfit = round2(curRevenue - curCogs - curExpenses);
         const profitMargin = curRevenue > 0 ? (netProfit / curRevenue * 100) : 0;
 
-        // 6. ข้อมูลแนวโน้มรายเดือนสำหรับชาร์ต (Monthly Trend Jan - Dec Current Year)
+        // 6. ข้อมูลแนวโน้มรายเดือนสำหรับชาร์ต (Monthly Trend Jan - Dec Current Year — ก่อน VAT หัก CN)
         const thaiMonthLabels = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
         const monthKeys = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
-        const currentYearStr = String(new Date().getFullYear());
+        const currentYearStr = String(curYear);
 
         const revMonthlyRows = await db.allAsync(`
-            SELECT strftime('%m', issue_date) as m, COALESCE(SUM(grand_total), 0) as total
-            FROM documents 
+            SELECT strftime('%m', issue_date) as m, COALESCE(SUM(${DOC_SIGNED_REVENUE_EXPR}), 0) as total
+            FROM documents
             WHERE strftime('%Y', issue_date) = ? AND ${revenueDocFilter}
             GROUP BY m
         `, [currentYearStr]);
 
         const expMonthlyRows = await db.allAsync(`
-            SELECT strftime('%m', transaction_date) as m, COALESCE(SUM(net_total), 0) as total
-            FROM expenses 
-            WHERE strftime('%Y', transaction_date) = ? AND payment_status != 'DRAFT'
+            SELECT strftime('%m', transaction_date) as m, COALESCE(SUM(${EXP_EX_VAT_EXPR}), 0) as total
+            FROM expenses
+            WHERE strftime('%Y', transaction_date) = ? AND payment_status NOT IN ('DRAFT', 'CANCELLED')
             GROUP BY m
         `, [currentYearStr]);
 
@@ -163,11 +219,11 @@ router.get('/metrics', async (req, res) => {
             expenses: monthKeys.map(k => expMonthMap[k] || 0)
         };
 
-        // 7. สัดส่วนค่าใช้จ่ายตามหมวดหมู่ (Expense Categories)
+        // 7. สัดส่วนค่าใช้จ่ายตามหมวดหมู่ (Expense Categories — ก่อน VAT ไม่รวม DRAFT/CANCELLED)
         const catRows = await db.allAsync(`
-            SELECT category, COALESCE(SUM(net_total), 0) as amount, COUNT(*) as count
-            FROM expenses 
-            WHERE (${expDateFilter}) AND payment_status != 'DRAFT'
+            SELECT category, COALESCE(SUM(${EXP_EX_VAT_EXPR}), 0) as amount, COUNT(*) as count
+            FROM expenses
+            WHERE (${expDateFilter}) AND payment_status NOT IN ('DRAFT', 'CANCELLED')
             GROUP BY category
             ORDER BY amount DESC
         `);
@@ -283,45 +339,67 @@ router.get('/metrics', async (req, res) => {
             totalCash: parseFloat(totalCash.toFixed(2))
         };
 
+        const isSales = req.user && req.user.role === 'SALES';
+
         res.json({
             period,
             periodLabel,
+            basis: 'EX_VAT',
+            restricted: isSales,
             revenue: {
                 total: curRevenue,
+                creditNotes: round2(revRow ? revRow.cn_total : 0),
+                debitNotes: round2(revRow ? revRow.dn_total : 0),
+                outputVat: round2(revRow ? revRow.output_vat : 0),
                 growth: parseFloat(revGrowth.toFixed(1)),
                 isPositive: revGrowth >= 0,
                 count: revRow ? revRow.count : 0
             },
+            cogs: isSales ? { total: null, restricted: true } : {
+                total: curCogs
+            },
             receivable: {
-                total: recRow ? recRow.total : 0,
+                total: round2(recRow ? recRow.total : 0),
                 count: recRow ? recRow.count : 0,
                 overdueCount: recRow ? recRow.overdue_count || 0 : 0
             },
-            expenses: {
+            expenses: isSales ? { total: null, growth: 0, isPositive: true, count: 0, restricted: true } : {
                 total: curExpenses,
+                inputVat: round2(expRow ? expRow.input_vat : 0),
                 growth: parseFloat(expGrowth.toFixed(1)),
                 isPositive: expGrowth <= 0,
                 count: expRow ? expRow.count : 0
             },
-            payable: {
-                total: payRow ? payRow.total : 0,
+            payable: isSales ? { total: null, count: 0, dueSoonCount: 0, note: 'จำกัดสิทธิ์เฉพาะฝ่ายบัญชี/ผู้บริหาร', restricted: true } : {
+                total: round2(payRow ? payRow.total : 0),
                 count: payRow ? payRow.count : 0,
                 dueSoonCount: payRow ? payRow.due_soon_count || 0 : 0,
                 note: payRow && payRow.due_soon_count > 0 ? `ครบกำหนดใน 7 วัน` : 'ยอดค้างชำระปกติ'
             },
-            profit: {
+            profit: isSales ? { total: null, grossTotal: null, margin: 0, isPositive: true, health: 'จำกัดสิทธิ์เฉพาะฝ่ายบัญชี/ผู้บริหาร', restricted: true } : {
+                grossTotal: grossProfit,
                 total: netProfit,
                 margin: parseFloat(profitMargin.toFixed(1)),
                 isPositive: netProfit >= 0,
                 health: profitMargin >= 40 ? 'สุขภาพการเงินยอดเยี่ยม' : (profitMargin >= 20 ? 'ผลการดำเนินงานดี' : 'ต้องเฝ้าระวัง')
             },
-            monthlyTrend,
-            expenseCategories,
+            monthlyTrend: isSales ? { ...monthlyTrend, expenses: (monthlyTrend.expenses || []).map(() => 0) } : monthlyTrend,
+            expenseCategories: isSales ? [] : expenseCategories,
             uncollectedInvoices: formattedReceivables,
-            cashAndBank
+            cashAndBank: isSales ? { accounts: [], totalCash: null, restricted: true } : cashAndBank
         });
     } catch (err) {
         console.error('Error generating dashboard metrics:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+router.get('/notifications', async (req, res) => {
+    try {
+        const data = await getNotificationsForUser(req.user);
+        res.json(data);
+    } catch (err) {
+        console.error('Error fetching notifications:', err);
         res.status(500).json({ error: err.message });
     }
 });

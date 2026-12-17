@@ -1,0 +1,27 @@
+# Dependencies & Build Artifacts
+node_modules/
+npm-debug.log*
+
+# Secrets & Local Configurations (NEVER bake into Docker image)
+.env
+.env.*
+server/email-config.json
+
+# Local Databases, Backups & Logs
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.log
+backups/
+archive/
+scratch/
+
+# Dev & Windows Helper Scripts
+.git/
+.gitignore
+.vscode/
+*.bat
+tests/
+README.md
+AGENTS.md

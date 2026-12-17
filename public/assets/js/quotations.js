@@ -293,53 +293,90 @@ document.addEventListener('DOMContentLoaded', () => {
     const countDraft = document.getElementById('countDraft');
     const countCancelled = document.getElementById('countCancelled');
 
-    // Fetch Quotations from API
-    async function loadQuotations() {
+    let currentPage = 1;
+    let pageLimit = 25;
+    let paginationMeta = { page: 1, limit: 25, total: 0, totalPages: 1 };
+    let activeAbort = null;
+    let searchTimer = null;
+
+    function renderPaginationBar() {
+        const opts = {
+            containerId: 'quotationsPaginationBar',
+            afterElement: tableBody ? (tableBody.closest('.table-container') || tableBody.closest('table')) : null,
+            page: paginationMeta.page,
+            limit: paginationMeta.limit,
+            total: paginationMeta.total,
+            totalPages: paginationMeta.totalPages,
+            onPageChange: (p) => { currentPage = p; loadQuotations({ skipStats: true }); },
+            onLimitChange: (l) => { pageLimit = l; currentPage = 1; loadQuotations({ skipStats: true }); }
+        };
+        if (window.MamPagination) window.MamPagination.render(opts);
+        else { window.__mamPendingPaginations = window.__mamPendingPaginations || []; window.__mamPendingPaginations.push(opts); }
+    }
+
+    async function fetchKpiStats() {
         try {
-            const res = await fetch('/api/documents?type=QUOTATION');
+            const res = await fetch('/api/documents/stats?type=QUOTATION');
             if (res.ok) {
-                const data = await res.json();
-                if (Array.isArray(data)) {
-                    allQuotations = data;
-                    renderQuotations();
-                    updateKpiStats();
-                    return;
-                }
+                const stats = await res.json();
+                updateKpiStats(stats);
+                return;
             }
         } catch (err) {
+            console.warn('Stats fetch failed:', err);
+        }
+        updateKpiStats();
+    }
+
+    // Fetch Quotations from API (Server-Side Paginated)
+    async function loadQuotations(options = {}) {
+        if (activeAbort) activeAbort.abort();
+        activeAbort = new AbortController();
+        const signal = activeAbort.signal;
+
+        const searchTerm = (searchInput?.value || '').trim();
+        const params = new URLSearchParams({
+            type: 'QUOTATION',
+            page: String(currentPage),
+            limit: String(pageLimit),
+            envelope: 'true'
+        });
+        if (currentFilter && currentFilter !== 'ALL') params.set('status', currentFilter);
+        if (searchTerm) params.set('search', searchTerm);
+
+        try {
+            const jobs = [fetch(`/api/documents?${params.toString()}`, { signal })];
+            if (!options.skipStats) jobs.push(fetchKpiStats());
+            const [res] = await Promise.all(jobs);
+            if (res.ok) {
+                const payload = await res.json();
+                const rows = Array.isArray(payload) ? payload : (payload.data || []);
+                const pg = payload.pagination || { page: currentPage, limit: pageLimit, total: rows.length, totalPages: 1 };
+                if (pg.total > 0 && currentPage > pg.totalPages) {
+                    currentPage = pg.totalPages;
+                    return loadQuotations({ skipStats: true });
+                }
+                allQuotations = rows;
+                paginationMeta = pg;
+                renderQuotations();
+                renderPaginationBar();
+                return;
+            }
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
             console.warn('Running in local/standalone mode:', err);
         }
 
         allQuotations = [];
+        paginationMeta = { page: 1, limit: pageLimit, total: 0, totalPages: 1 };
         renderQuotations();
-        updateKpiStats();
+        renderPaginationBar();
     }
     window.loadQuotations = loadQuotations;
 
     function renderQuotations() {
         if (!tableBody) return;
-        const searchTerm = (searchInput?.value || '').trim().toLowerCase();
-
-        let filtered = allQuotations;
-        if (currentFilter !== 'ALL') {
-            if (currentFilter === 'WAITING') {
-                filtered = filtered.filter(q => ['WAITING', 'WAITING_APPROVAL'].includes(q.status));
-            } else if (currentFilter === 'APPROVED') {
-                filtered = filtered.filter(q => ['APPROVED', 'COMPLETED'].includes(q.status));
-            } else if (currentFilter === 'CANCELLED') {
-                filtered = filtered.filter(q => ['CANCELLED', 'REJECTED'].includes(q.status));
-            } else {
-                filtered = filtered.filter(q => q.status === currentFilter);
-            }
-        }
-
-        if (searchTerm) {
-            filtered = filtered.filter(q => 
-                (q.doc_number && q.doc_number.toLowerCase().includes(searchTerm)) ||
-                (q.customer_name && q.customer_name.toLowerCase().includes(searchTerm)) ||
-                (q.project_name && q.project_name.toLowerCase().includes(searchTerm))
-            );
-        }
+        const filtered = allQuotations;
 
         if (filtered.length === 0) {
             tableBody.innerHTML = `
@@ -440,6 +477,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="status-menu-header">สร้างเอกสารเพิ่มเติม</div>
                     <a href="billing-note-new.html?ref=${encodeURIComponent(docNum)}" class="status-menu-item">สร้างใบวางบิลเพิ่ม</a>
                     <a href="invoice-new.html?ref=${encodeURIComponent(docNum)}" class="status-menu-item">สร้างใบกำกับภาษีเพิ่ม</a>
+                    <div class="status-menu-divider"></div>
+                    <button type="button" class="status-menu-item" onclick="resetQuotationStatus('${q.id}', '${escapeHtml(docNum)}')">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                        <span>รีเซ็ตสถานะ</span>
+                    </button>
                 `;
             } else if (isApproved) {
                 statusBtnClass = 'split-approved';
@@ -451,9 +493,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     <a href="cash-sale-new.html?ref=${encodeURIComponent(docNum)}" class="status-menu-item">สร้างใบกำกับภาษี/ใบเสร็จรับเงิน (เงินสด)</a>
                     <div class="status-menu-divider"></div>
                     <div class="status-menu-header">แบ่งจ่ายตามงวด</div>
-                    <a href="billing-note-new.html?ref=${encodeURIComponent(docNum)}&split=true" class="status-menu-item">แบ่งจ่ายใบวางบิล</a>
-                    <a href="invoice-new.html?ref=${encodeURIComponent(docNum)}&split=true" class="status-menu-item">แบ่งจ่ายใบส่งสินค้า/ใบแจ้งหนี้/ใบกำกับภาษี</a>
-                    <a href="cash-sale-new.html?ref=${encodeURIComponent(docNum)}&split=true" class="status-menu-item">แบ่งจ่ายใบกำกับภาษี/ใบเสร็จรับเงิน (เงินสด)</a>
+                    <button type="button" class="status-menu-item" onclick="openQtSplitPicker('${escapeHtml(docNum)}', 'billing-note-new.html', 'ใบวางบิล')">แบ่งจ่ายใบวางบิล</button>
+                    <button type="button" class="status-menu-item" onclick="openQtSplitPicker('${escapeHtml(docNum)}', 'invoice-new.html', 'ใบส่งสินค้า/ใบแจ้งหนี้/ใบกำกับภาษี')">แบ่งจ่ายใบส่งสินค้า/ใบแจ้งหนี้/ใบกำกับภาษี</button>
+                    <button type="button" class="status-menu-item" onclick="openQtSplitPicker('${escapeHtml(docNum)}', 'cash-sale-new.html', 'ใบกำกับภาษี/ใบเสร็จรับเงิน (เงินสด)')">แบ่งจ่ายใบกำกับภาษี/ใบเสร็จรับเงิน (เงินสด)</button>
                     <div class="status-menu-divider"></div>
                     <div class="status-menu-header">เงินมัดจำ</div>
                     <a href="billing-note-new.html?ref=${encodeURIComponent(docNum)}&deposit=true" class="status-menu-item">มัดจำใบวางบิล</a>
@@ -478,6 +520,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     <a href="billing-note-new.html?ref=${encodeURIComponent(docNum)}" class="status-menu-item">สร้างใบวางบิล</a>
                     <a href="invoice-new.html?ref=${encodeURIComponent(docNum)}" class="status-menu-item">สร้างใบส่งสินค้า/ใบแจ้งหนี้/ใบกำกับภาษี</a>
                     <a href="cash-sale-new.html?ref=${encodeURIComponent(docNum)}" class="status-menu-item">สร้างใบกำกับภาษี/ใบเสร็จรับเงิน (เงินสด)</a>
+                    <div class="status-menu-divider"></div>
+                    <div class="status-menu-header">แบ่งจ่าย / มัดจำ</div>
+                    <button type="button" class="status-menu-item" onclick="openQtSplitPicker('${escapeHtml(docNum)}', 'billing-note-new.html', 'ใบวางบิล')">แบ่งจ่ายใบวางบิล</button>
+                    <button type="button" class="status-menu-item" onclick="openQtSplitPicker('${escapeHtml(docNum)}', 'invoice-new.html', 'ใบส่งสินค้า/ใบแจ้งหนี้/ใบกำกับภาษี')">แบ่งจ่ายใบส่งสินค้า/ใบแจ้งหนี้/ใบกำกับภาษี</button>
+                    <button type="button" class="status-menu-item" onclick="openQtSplitPicker('${escapeHtml(docNum)}', 'cash-sale-new.html', 'ใบกำกับภาษี/ใบเสร็จรับเงิน (เงินสด)')">แบ่งจ่ายใบกำกับภาษี/ใบเสร็จรับเงิน (เงินสด)</button>
+                    <a href="billing-note-new.html?ref=${encodeURIComponent(docNum)}&deposit=true" class="status-menu-item">มัดจำใบวางบิล</a>
+                    <a href="invoice-new.html?ref=${encodeURIComponent(docNum)}&deposit=true" class="status-menu-item">มัดจำใบส่งสินค้า/ใบแจ้งหนี้/ใบกำกับภาษี</a>
+                    <a href="cash-sale-new.html?ref=${encodeURIComponent(docNum)}&deposit=true" class="status-menu-item">มัดจำใบกำกับภาษี/ใบเสร็จรับเงิน (เงินสด)</a>
                     <div class="status-menu-divider"></div>
                     <button type="button" class="status-menu-item text-danger btn-qt-action" data-action="reject" data-id="${q.id}" data-num="${escapeHtml(docNum)}" data-customer="${escapeHtml(q.customer_name)}" data-total="${q.grand_total || 0}">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -569,6 +619,10 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                                     <span>สร้างซ้ำ</span>
                                 </a>
+                                <button type="button" class="action-menu-item" onclick="if(window.openDocHistoryDrawer) window.openDocHistoryDrawer('${q.id}', 'document')">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                                    <span>ประวัติเอกสาร</span>
+                                </button>
                                 <div class="action-menu-divider"></div>
                                 <button type="button" class="action-menu-item text-danger" onclick="deleteDocument('${q.id}', '${escapeHtml(docNum)}', '${q.status}', '${escapeHtml(q.customer_name)}', '${q.grand_total || 0}')">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -583,39 +637,72 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     window.renderQuotations = renderQuotations;
 
-    function updateKpiStats() {
-        const totalCount = allQuotations.length;
-        const totalAmount = allQuotations.reduce((sum, q) => sum + (q.status !== 'CANCELLED' && q.status !== 'REJECTED' ? (q.grand_total || 0) : 0), 0);
-        
-        const waitingDocs = allQuotations.filter(q => ['WAITING', 'WAITING_APPROVAL'].includes(q.status));
-        const waitingAmount = waitingDocs.reduce((sum, q) => sum + (q.grand_total || 0), 0);
+    window.openQtSplitPicker = function(docNum, targetPage, targetLabel) {
+        document.querySelectorAll('.status-dropdown-menu, .action-menu-dropdown').forEach(m => { m.classList.remove('active'); m.style.display = 'none'; });
+        if (typeof window.openQtSplitModal === 'function') {
+            window.openQtSplitModal({ docNum, targetPage, targetLabel });
+        } else {
+            window.location.href = `${targetPage}?ref=${encodeURIComponent(docNum)}&split=true`;
+        }
+    };
 
-        const approvedDocs = allQuotations.filter(q => q.status === 'APPROVED' || q.status === 'COMPLETED');
-        const approvedAmount = approvedDocs.reduce((sum, q) => sum + (q.grand_total || 0), 0);
+    window.resetQuotationStatus = async function(id, docNum) {
+        document.querySelectorAll('.status-dropdown-menu, .action-menu-dropdown').forEach(m => { m.classList.remove('active'); m.style.display = 'none'; });
+        try {
+            const res = await fetch(`/api/documents/${id}/reset`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+            if (res.ok) {
+                showToast('รีเซ็ตสถานะสำเร็จ', `รีเซ็ตใบเสนอราคา ${docNum} เป็นรออนุมัติแล้ว`, 'info');
+                loadQuotations();
+            }
+        } catch (err) {
+            showToast('เกิดข้อผิดพลาด', err.message, 'error');
+        }
+    };
 
-        const draftDocs = allQuotations.filter(q => q.status === 'DRAFT');
-        const cancelledDocs = allQuotations.filter(q => ['CANCELLED', 'REJECTED'].includes(q.status));
+    function updateKpiStats(stats) {
+        let totalCount, totalAmount, waitingCount, waitingAmount, approvedCount, approvedAmount, draftCount, cancelledCount;
+        if (stats && stats.counts && stats.amounts) {
+            totalCount = stats.counts.all;
+            totalAmount = stats.amounts.active;
+            waitingCount = stats.counts.waiting;
+            waitingAmount = stats.amounts.waiting;
+            approvedCount = stats.counts.approved;
+            approvedAmount = stats.amounts.approved;
+            draftCount = stats.counts.draft;
+            cancelledCount = stats.counts.cancelled;
+        } else {
+            totalCount = allQuotations.length;
+            totalAmount = allQuotations.reduce((sum, q) => sum + (q.status !== 'CANCELLED' && q.status !== 'REJECTED' ? (q.grand_total || 0) : 0), 0);
+            const waitingDocs = allQuotations.filter(q => ['WAITING', 'WAITING_APPROVAL'].includes(q.status));
+            waitingCount = waitingDocs.length;
+            waitingAmount = waitingDocs.reduce((sum, q) => sum + (q.grand_total || 0), 0);
+            const approvedDocs = allQuotations.filter(q => q.status === 'APPROVED' || q.status === 'COMPLETED');
+            approvedCount = approvedDocs.length;
+            approvedAmount = approvedDocs.reduce((sum, q) => sum + (q.grand_total || 0), 0);
+            draftCount = allQuotations.filter(q => q.status === 'DRAFT').length;
+            cancelledCount = allQuotations.filter(q => ['CANCELLED', 'REJECTED'].includes(q.status)).length;
+        }
 
         if (kpiTotalCount) kpiTotalCount.textContent = `${totalCount} รายการ`;
         if (kpiTotalSum) kpiTotalSum.textContent = `รวมมูลค่า ฿ ${totalAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`;
-        if (kpiWaitingCount) kpiWaitingCount.textContent = `${waitingDocs.length} รายการ`;
+        if (kpiWaitingCount) kpiWaitingCount.textContent = `${waitingCount} รายการ`;
         if (kpiWaitingSum) kpiWaitingSum.textContent = `฿ ${waitingAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`;
-        if (kpiApprovedCount) kpiApprovedCount.textContent = `${approvedDocs.length} รายการ`;
+        if (kpiApprovedCount) kpiApprovedCount.textContent = `${approvedCount} รายการ`;
         if (kpiApprovedSum) kpiApprovedSum.textContent = `฿ ${approvedAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`;
-        if (kpiCancelledCount) kpiCancelledCount.textContent = `${cancelledDocs.length} รายการ`;
+        if (kpiCancelledCount) kpiCancelledCount.textContent = `${cancelledCount} รายการ`;
 
         // Update tab badges
         if (countAll) countAll.textContent = totalCount;
-        if (countWaiting) countWaiting.textContent = waitingDocs.length;
-        if (countApproved) countApproved.textContent = approvedDocs.length;
-        if (countDraft) countDraft.textContent = draftDocs.length;
-        if (countCancelled) countCancelled.textContent = cancelledDocs.length;
+        if (countWaiting) countWaiting.textContent = waitingCount;
+        if (countApproved) countApproved.textContent = approvedCount;
+        if (countDraft) countDraft.textContent = draftCount;
+        if (countCancelled) countCancelled.textContent = cancelledCount;
 
         if (typeof window.updateSidebarPendingBadges === 'function') {
             window.updateSidebarPendingBadges();
         }
     }
-    window.updateKpiStats = updateKpiStats;
+    window.updateKpiStats = fetchKpiStats;
 
     // Export Excel / CSV Functionality
     if (btnExportExcel) {
@@ -641,14 +728,19 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.classList.add('active');
 
             currentFilter = btn.getAttribute('data-filter') || 'ALL';
-            renderQuotations();
+            currentPage = 1;
+            loadQuotations({ skipStats: true });
         });
     });
 
-    // Search Input
+    // Search Input (Debounced server-side search)
     if (searchInput) {
         searchInput.addEventListener('input', () => {
-            renderQuotations();
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                currentPage = 1;
+                loadQuotations({ skipStats: true });
+            }, 300);
         });
     }
 
@@ -749,6 +841,9 @@ document.addEventListener('click', async (e) => {
 
 // Global toggle for FlowAccount-style status dropdown menu (Split Button)
 window.toggleStatusDropdown = function(btn, event) {
+    if (window.toggleSmartDropdown) {
+        return window.toggleSmartDropdown(btn, event, '.status-dropdown-menu', '.status-split-btn-group');
+    }
     if (event) {
         event.stopPropagation();
         event.preventDefault();
@@ -786,6 +881,9 @@ window.toggleStatusDropdown = function(btn, event) {
 
 // Global toggle for FlowAccount-style Action More [ ••• ] dropdown menu
 window.toggleActionMenu = function(btn, event) {
+    if (window.toggleSmartDropdown) {
+        return window.toggleSmartDropdown(btn, event, '.action-menu-dropdown', '.action-dropdown-container');
+    }
     if (event) {
         event.stopPropagation();
         event.preventDefault();
@@ -821,18 +919,15 @@ window.toggleActionMenu = function(btn, event) {
     }
 };
 
-// Share document link helper with Toast notification
-window.shareDocument = function(docNum, id) {
-    const shareUrl = `${window.location.origin}/documents/print.html?id=${id}`;
-    if (navigator.clipboard) {
-        navigator.clipboard.writeText(shareUrl).then(() => {
-            showToast('คัดลอกลิงก์สำเร็จ', `คัดลอกลิงก์ออนไลน์สำหรับ ${docNum} เรียบร้อยแล้ว`, 'success');
-        }).catch(() => {
-            prompt(`ลิงก์สำหรับแชร์ใบเสนอราคา ${docNum}:`, shareUrl);
-        });
-    } else {
-        prompt(`ลิงก์สำหรับแชร์ใบเสนอราคา ${docNum}:`, shareUrl);
+// Share document online via signed public link modal (Phase 5)
+window.shareDocument = async function(docNum, id) {
+    if (typeof window.openDocShareModal === 'function') {
+        return window.openDocShareModal(id, docNum);
     }
+    const res = await fetch(`/api/documents/${encodeURIComponent(id)}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expires_days: 30 }) });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || 'ไม่สามารถสร้างลิงก์แชร์ได้');
+    prompt(`ลิงก์สำหรับแชร์ใบเสนอราคา ${docNum}:`, data.share_url);
 };
 
 // Delete / Cancel document helper with Modal Dialog & Toast

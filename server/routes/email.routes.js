@@ -11,6 +11,22 @@ const nodemailer = require('nodemailer');
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
 const db = require('../config/db');
+const { createRateLimiter } = require('../middleware/security.middleware');
+const {
+    isUnsubscribed,
+    listUnsubscribes,
+    appendUnsubscribeFooter,
+    sendEmailDirect,
+    enqueueEmail,
+    processEmailQueueBatch,
+    getQueueStats
+} = require('../services/email-queue.service');
+
+const emailSendLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: Number(process.env.EMAIL_SEND_RATE_LIMIT_PER_MIN) || 40,
+    message: 'ส่งอีเมลถี่เกินกำหนด (สูงสุด 40 ฉบับ/นาที) กรุณารอสักครู่แล้วลองใหม่'
+});
 
 // อ่านการตั้งค่าอีเมล
 const configPath = path.join(__dirname, '..', 'email-config.json');
@@ -112,7 +128,16 @@ async function ensureCacheTable() {
         console.error('Ensure Cache Table Error:', err.message);
     }
 }
-ensureCacheTable();
+let cacheTableEnsured = false;
+async function ensureCacheTableOnce() {
+    if (cacheTableEnsured) return;
+    await ensureCacheTable();
+    cacheTableEnsured = true;
+}
+router.use(async (_req, _res, next) => {
+    try { await ensureCacheTableOnce(); } catch (_) {}
+    next();
+});
 
 /**
  * ฟังก์ชันช่วยแยก CSV รองรับเครื่องหมายจุลภาคในเครื่องหมายคำพูด (Quote-aware parser)
@@ -264,7 +289,7 @@ router.post('/import-customers', async (req, res) => {
  * 3. ส่งอีเมลทีละ 1 ฉบับ
  * POST /api/email/send-single
  */
-router.post('/send-single', async (req, res) => {
+router.post('/send-single', emailSendLimiter, async (req, res) => {
     try {
         const {
             to,
@@ -281,6 +306,14 @@ router.post('/send-single', async (req, res) => {
             return res.status(400).json({ error: 'อีเมลผู้รับไม่ถูกต้อง' });
         }
 
+        // ตรวจสอบรายชื่อผู้ขอยกเลิกรับอีเมล (PDPA Suppression List)
+        if (await isUnsubscribed(to)) {
+            return res.status(400).json({
+                error: `อีเมล ${to} ได้ขอยกเลิกการรับข่าวสาร (PDPA Unsubscribe) แล้ว ระบบไม่สามารถส่งแคมเปญซ้ำได้`,
+                unsubscribed: true
+            });
+        }
+
         const docNoVal = doc_number || docNumber || 'QT2026-0089';
 
         const finalSubject = subject
@@ -288,45 +321,44 @@ router.post('/send-single', async (req, res) => {
             .replace(/\{\{contact_name\}\}/gi, contact_person || company)
             .replace(/\{\{doc_number\}\}/gi, docNoVal);
 
-        const finalHtml = htmlBody
+        const rawHtml = htmlBody
             .replace(/\{\{company\}\}/gi, company)
             .replace(/\{\{contact_name\}\}/gi, contact_person || company)
             .replace(/\{\{doc_number\}\}/gi, docNoVal);
 
-        const config = getEmailConfig();
-        const transporter = createTransporter();
+        const baseUrl = `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+        const finalHtml = appendUnsubscribeFooter(rawHtml, to, baseUrl);
 
-        const mailOptions = {
-            from: config.smtp_from || config.smtp_user,
-            replyTo: config.reply_to || 'sales@giftoryth.com',
-            to: to,
-            subject: finalSubject,
-            html: finalHtml
-        };
-
+        const attachments = [];
         if (attachment && attachment.filename && attachment.content) {
-            mailOptions.attachments = [{
+            attachments.push({
                 filename: attachment.filename,
                 content: Buffer.from(attachment.content, 'base64'),
                 contentType: attachment.contentType || 'application/pdf'
-            }];
+            });
         }
 
-        const info = await transporter.sendMail(mailOptions);
+        const info = await sendEmailDirect({
+            to,
+            subject: finalSubject,
+            html: finalHtml,
+            attachments
+        });
 
         try {
             await db.runAsync(`
                 INSERT INTO email_campaign_logs (
                     campaign_name, recipient_email, recipient_company, recipient_contact,
                     subject, status, file_name, sent_by, sent_at
-                ) VALUES (?, ?, ?, ?, ?, 'SENT', ?, 'MAM System', CURRENT_TIMESTAMP)
-            `, ['Giftory 2026', to, company, contact_person, finalSubject, attachment ? attachment.filename : null]);
+                ) VALUES (?, ?, ?, ?, ?, 'SENT', ?, ?, CURRENT_TIMESTAMP)
+            `, ['Giftory 2026', to, company, contact_person, finalSubject, attachment ? attachment.filename : null, req.user?.name || 'MAM System']);
         } catch (logErr) {
-            console.error('Failed to write email log to SQLite:', logErr.message);
+            console.error('Failed to write email log:', logErr.message);
         }
 
         res.json({
             success: true,
+            provider: info.provider,
             messageId: info.messageId,
             to,
             company,
@@ -412,7 +444,7 @@ router.get('/inbox', async (req, res) => {
 
     // 1. ตรวจสอบว่ามี Cache ใน SQLite หรือไม่
     try {
-        await ensureCacheTable();
+        await ensureCacheTableOnce();
         const cached = await db.allAsync(`
             SELECT uid, seq, subject, from_address AS "from", from_name AS "fromName", to_address AS "to", date, unread 
             FROM email_inbox_cache 
@@ -514,8 +546,10 @@ router.get('/message/:uid', async (req, res) => {
 
     // 2. ถ้ายังไม่มีใน Cache ให้ดึงจาก IMAP
     const client = createImapClient();
+    let connected = false;
     try {
         await client.connect();
+        connected = true;
         let lock = await client.getMailboxLock('INBOX');
         let messageData = null;
         try {
@@ -551,7 +585,6 @@ router.get('/message/:uid', async (req, res) => {
         } finally {
             lock.release();
         }
-        await client.logout();
 
         res.json({
             success: true,
@@ -560,8 +593,13 @@ router.get('/message/:uid', async (req, res) => {
         });
     } catch (err) {
         console.error('IMAP Fetch Message Error:', err);
-        try { await client.logout(); } catch (e) {}
-        res.status(500).json({ error: 'ไม่สามารถอ่านเนื้อหาอีเมลได้: ' + err.message });
+        if (!res.headersSent) {
+            res.status(500).json({ error: 'ไม่สามารถอ่านเนื้อหาอีเมลได้: ' + err.message });
+        }
+    } finally {
+        if (connected) {
+            try { await client.logout(); } catch (_) {}
+        }
     }
 });
 
@@ -607,13 +645,88 @@ router.get('/logs', async (req, res) => {
  */
 router.get('/status', (req, res) => {
     const config = getEmailConfig();
+    const hasResend = Boolean(String(process.env.RESEND_API_KEY || '').trim());
     res.json({
+        provider: hasResend ? 'RESEND' : (config.smtp_user && config.smtp_pass ? 'SMTP' : 'UNCONFIGURED'),
+        resend_enabled: hasResend,
         smtp_enabled: config.smtp_enabled,
         sender_email: config.smtp_user,
         sender_name: config.smtp_from,
         smtp_host: config.smtp_host,
         smtp_port: config.smtp_port
     });
+});
+
+// 8. เพิ่มรายการเข้าคิวส่งอีเมลแบบมี Retry + แนบลิงก์ Unsubscribe อัตโนมัติ (รองรับทั้งเดี่ยวและกลุ่ม)
+router.post('/queue', async (req, res) => {
+    try {
+        const baseUrl = `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+        const actor = req.user?.name || 'MAM System';
+        const items = Array.isArray(req.body?.items) ? req.body.items : [req.body];
+        if (items.length === 0) {
+            return res.status(400).json({ error: 'กรุณาระบุรายการอีเมลที่ต้องการเข้าคิว' });
+        }
+
+        const queued = [];
+        let skipped = 0;
+        for (const it of items) {
+            if (!it || !it.to) continue;
+            const entry = await enqueueEmail({
+                campaignName: it.campaign_name || req.body?.campaign_name || 'Campaign',
+                to: it.to,
+                recipientCompany: it.company || '',
+                recipientContact: it.contact_person || '',
+                subject: it.subject || req.body?.subject || '',
+                htmlBody: it.htmlBody || it.html || req.body?.htmlBody || '',
+                createdBy: actor,
+                includeUnsubscribe: it.includeUnsubscribe !== false,
+                baseUrl
+            });
+            queued.push(entry);
+            if (entry.skipped) skipped += 1;
+        }
+
+        res.status(201).json({
+            success: true,
+            total: queued.length,
+            queued: queued.length - skipped,
+            skipped_unsubscribed: skipped,
+            items: queued
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({ error: err.message });
+    }
+});
+
+// 9. ดูสถานะคิวส่งอีเมล
+router.get('/queue', async (req, res) => {
+    try {
+        const stats = await getQueueStats(req.query.limit || 50);
+        res.json(stats);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// 10. สั่งประมวลผลคิวส่งอีเมลทันที 1 ชุด
+router.post('/queue/process', async (req, res) => {
+    try {
+        const limit = Math.min(30, Math.max(1, parseInt(req.body?.limit, 10) || 10));
+        const stats = await processEmailQueueBatch(limit);
+        res.json({ success: true, ...stats });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// 11. ดูรายชื่อผู้ขอยกเลิกรับอีเมล (PDPA Unsubscribes)
+router.get('/unsubscribes', async (req, res) => {
+    try {
+        const rows = await listUnsubscribes(req.query.limit || 200);
+        res.json(rows || []);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
 module.exports = router;

@@ -453,13 +453,269 @@ CREATE TABLE hamper_batch_orders (
     updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 22. ตารางประวัติการชำระเงินค่าใช้จ่าย & ใบสำคัญจ่าย (Phase 1-3 Parity)
+CREATE TABLE IF NOT EXISTS expense_payments (
+    id SERIAL PRIMARY KEY,
+    expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+    payment_voucher_id INTEGER,
+    paid_date VARCHAR(20) NOT NULL,
+    method VARCHAR(40) NOT NULL DEFAULT 'TRANSFER',
+    bank_account_id INTEGER,
+    bank_tx_id INTEGER,
+    bank_name VARCHAR(150),
+    ref_no VARCHAR(150),
+    amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    fee_amount NUMERIC(14, 2) DEFAULT 0,
+    wht_rate NUMERIC(6, 2) DEFAULT 0,
+    wht_amount NUMERIC(14, 2) DEFAULT 0,
+    under_over_amount NUMERIC(14, 2) DEFAULT 0,
+    under_over_reason TEXT,
+    channels_json TEXT,
+    slip_url TEXT,
+    attachments_json TEXT,
+    notes TEXT,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS expense_status_logs (
+    id SERIAL PRIMARY KEY,
+    expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+    action VARCHAR(60) NOT NULL,
+    from_status VARCHAR(40),
+    to_status VARCHAR(40),
+    user_id INTEGER,
+    reason TEXT,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS payment_vouchers (
+    id SERIAL PRIMARY KEY,
+    company_id INTEGER NOT NULL DEFAULT 1 REFERENCES companies(id) ON DELETE RESTRICT,
+    doc_number VARCHAR(50) UNIQUE NOT NULL,
+    issue_date VARCHAR(20) NOT NULL,
+    pay_before_date VARCHAR(20),
+    vendor_name VARCHAR(255) NOT NULL,
+    vendor_tax_id VARCHAR(30),
+    vendor_branch VARCHAR(100) DEFAULT 'สำนักงานใหญ่',
+    vendor_address TEXT,
+    total_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    wht_amount NUMERIC(14, 2) DEFAULT 0,
+    net_pay_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    paid_amount NUMERIC(14, 2) DEFAULT 0,
+    status VARCHAR(30) DEFAULT 'WAITING',
+    payment_method VARCHAR(60),
+    bank_account_id INTEGER,
+    paid_date VARCHAR(20),
+    payment_ref VARCHAR(150),
+    channels_json TEXT,
+    slip_url TEXT,
+    remarks TEXT,
+    updated_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS payment_voucher_items (
+    id SERIAL PRIMARY KEY,
+    voucher_id INTEGER NOT NULL REFERENCES payment_vouchers(id) ON DELETE CASCADE,
+    expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+    expense_doc_number VARCHAR(60),
+    pay_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    wht_amount NUMERIC(14, 2) DEFAULT 0
+);
+
+-- 23. Omnichannel Orders, Stock Reservations & Channel Sync
+CREATE TABLE IF NOT EXISTS channel_orders (
+    id SERIAL PRIMARY KEY,
+    company_id INTEGER NOT NULL DEFAULT 1 REFERENCES companies(id) ON DELETE RESTRICT,
+    order_number VARCHAR(60) UNIQUE NOT NULL,
+    channel VARCHAR(30) NOT NULL DEFAULT 'WEB',
+    external_order_id VARCHAR(120),
+    customer_name VARCHAR(255),
+    customer_phone VARCHAR(50),
+    customer_email VARCHAR(255),
+    shipping_address TEXT,
+    subtotal NUMERIC(14, 2) DEFAULT 0,
+    shipping_fee NUMERIC(14, 2) DEFAULT 0,
+    discount_amount NUMERIC(14, 2) DEFAULT 0,
+    grand_total NUMERIC(14, 2) DEFAULT 0,
+    status VARCHAR(40) NOT NULL DEFAULT 'PENDING_PAYMENT',
+    slip_url TEXT,
+    slip_uploaded_at TIMESTAMPTZ,
+    paid_at TIMESTAMPTZ,
+    reservation_expires_at TIMESTAMPTZ,
+    linked_document_id INTEGER,
+    tracking_number VARCHAR(120),
+    notes TEXT,
+    cancel_reason TEXT,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS channel_order_items (
+    id SERIAL PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES channel_orders(id) ON DELETE CASCADE,
+    sku VARCHAR(80),
+    product_id INTEGER,
+    gift_set_id INTEGER,
+    item_name VARCHAR(255) NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1,
+    unit_price NUMERIC(14, 2) DEFAULT 0,
+    total_amount NUMERIC(14, 2) DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS stock_reservations (
+    id SERIAL PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES channel_orders(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    reserved_qty INTEGER NOT NULL DEFAULT 0,
+    status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE',
+    expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS channel_connections (
+    id SERIAL PRIMARY KEY,
+    company_id INTEGER NOT NULL DEFAULT 1 REFERENCES companies(id) ON DELETE RESTRICT,
+    channel VARCHAR(30) UNIQUE NOT NULL,
+    shop_id VARCHAR(120),
+    shop_name VARCHAR(255),
+    access_token TEXT,
+    refresh_token TEXT,
+    token_expires_at TIMESTAMPTZ,
+    status VARCHAR(30) DEFAULT 'DISCONNECTED',
+    last_sync_at TIMESTAMPTZ,
+    last_error TEXT,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS channel_sku_mappings (
+    id SERIAL PRIMARY KEY,
+    company_id INTEGER NOT NULL DEFAULT 1 REFERENCES companies(id) ON DELETE RESTRICT,
+    channel VARCHAR(30) NOT NULL DEFAULT 'SHOPEE',
+    mam_sku VARCHAR(100) NOT NULL,
+    external_item_id VARCHAR(120) NOT NULL,
+    external_model_id VARCHAR(120) DEFAULT '0',
+    external_title VARCHAR(255),
+    stock_mode VARCHAR(40) NOT NULL DEFAULT 'ASSEMBLED_PLUS_BOM',
+    buffer_stock INTEGER NOT NULL DEFAULT 0,
+    sync_enabled SMALLINT NOT NULL DEFAULT 1,
+    last_synced_stock INTEGER,
+    last_synced_at TIMESTAMPTZ,
+    last_sync_error TEXT,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(channel, external_item_id, external_model_id)
+);
+
+CREATE TABLE IF NOT EXISTS stock_sync_logs (
+    id SERIAL PRIMARY KEY,
+    channel VARCHAR(30) NOT NULL,
+    direction VARCHAR(20) NOT NULL DEFAULT 'OUTBOUND',
+    mam_sku VARCHAR(100),
+    external_ref VARCHAR(150),
+    pushed_stock INTEGER,
+    status VARCHAR(30) NOT NULL DEFAULT 'SUCCESS',
+    message TEXT,
+    payload_json TEXT,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 24. Accounting Period Lock & System Audit Logs (Phase 3)
+CREATE TABLE IF NOT EXISTS accounting_periods (
+    id SERIAL PRIMARY KEY,
+    company_id INTEGER NOT NULL DEFAULT 1 REFERENCES companies(id) ON DELETE RESTRICT,
+    period VARCHAR(7) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'OPEN',
+    locked_by INTEGER,
+    locked_by_name VARCHAR(150),
+    locked_at TIMESTAMPTZ,
+    unlocked_by INTEGER,
+    unlocked_by_name VARCHAR(150),
+    unlocked_at TIMESTAMPTZ,
+    notes TEXT,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(company_id, period)
+);
+
+CREATE TABLE IF NOT EXISTS system_audit_logs (
+    id SERIAL PRIMARY KEY,
+    company_id INTEGER NOT NULL DEFAULT 1,
+    user_id INTEGER,
+    user_name VARCHAR(150),
+    user_role VARCHAR(30),
+    action VARCHAR(80) NOT NULL,
+    entity_type VARCHAR(60) NOT NULL,
+    entity_id VARCHAR(60),
+    entity_ref VARCHAR(120),
+    summary TEXT,
+    details_json TEXT,
+    ip_address VARCHAR(80),
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 25. Document Share Links, Persistent Email Queue & PDPA Unsubscribes (Phase 4)
+CREATE TABLE IF NOT EXISTS document_share_links (
+    id SERIAL PRIMARY KEY,
+    document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    token_hash VARCHAR(128) UNIQUE NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ,
+    created_by INTEGER,
+    created_by_name VARCHAR(150),
+    view_count INTEGER NOT NULL DEFAULT 0,
+    last_viewed_at TIMESTAMPTZ,
+    customer_approved_at TIMESTAMPTZ,
+    customer_approver_name VARCHAR(200),
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS email_queue (
+    id SERIAL PRIMARY KEY,
+    company_id INTEGER NOT NULL DEFAULT 1,
+    campaign_name VARCHAR(255),
+    to_email VARCHAR(255) NOT NULL,
+    recipient_company VARCHAR(255),
+    recipient_contact VARCHAR(255),
+    subject TEXT NOT NULL,
+    html_body TEXT NOT NULL,
+    attachments_json TEXT,
+    status VARCHAR(40) NOT NULL DEFAULT 'PENDING',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 3,
+    next_attempt_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    last_error TEXT,
+    provider VARCHAR(40),
+    created_by VARCHAR(150),
+    sent_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS email_unsubscribes (
+    id SERIAL PRIMARY KEY,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    reason TEXT,
+    unsubscribed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Indexes for optimal performance
-CREATE INDEX idx_products_code ON products(code);
-CREATE INDEX idx_products_category ON products(category);
-CREATE INDEX idx_gift_sets_code ON gift_sets(code);
-CREATE INDEX idx_gift_set_items_set_id ON gift_set_items(gift_set_id);
-CREATE INDEX idx_documents_doc_number ON documents(doc_number);
-CREATE INDEX idx_documents_type_status ON documents(doc_type, status);
-CREATE INDEX idx_document_items_doc_id ON document_items(document_id);
-CREATE INDEX idx_stock_movements_prod_id ON stock_movements(product_id);
-CREATE INDEX idx_hamper_batch_orders_no ON hamper_batch_orders(order_number);
+CREATE INDEX IF NOT EXISTS idx_products_code ON products(code);
+CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
+CREATE INDEX IF NOT EXISTS idx_gift_sets_code ON gift_sets(code);
+CREATE INDEX IF NOT EXISTS idx_gift_set_items_set_id ON gift_set_items(gift_set_id);
+CREATE INDEX IF NOT EXISTS idx_documents_doc_number ON documents(doc_number);
+CREATE INDEX IF NOT EXISTS idx_documents_type_status ON documents(doc_type, status);
+CREATE INDEX IF NOT EXISTS idx_docs_issue_date ON documents(issue_date);
+CREATE INDEX IF NOT EXISTS idx_docs_due_date ON documents(due_date);
+CREATE INDEX IF NOT EXISTS idx_docs_customer_name ON documents(customer_name);
+CREATE INDEX IF NOT EXISTS idx_document_items_doc_id ON document_items(document_id);
+CREATE INDEX IF NOT EXISTS idx_exp_tx_date ON expenses(transaction_date);
+CREATE INDEX IF NOT EXISTS idx_exp_due_date ON expenses(due_date);
+CREATE INDEX IF NOT EXISTS idx_exp_status ON expenses(payment_status);
+CREATE INDEX IF NOT EXISTS idx_wht_pay_date ON withholding_taxes(payment_date);
+CREATE INDEX IF NOT EXISTS idx_stock_movements_prod_id ON stock_movements(product_id);
+CREATE INDEX IF NOT EXISTS idx_hamper_batch_orders_no ON hamper_batch_orders(order_number);
+CREATE INDEX IF NOT EXISTS idx_system_audit_created ON system_audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_doc_share_doc ON document_share_links(document_id);
+CREATE INDEX IF NOT EXISTS idx_email_queue_status ON email_queue(status, next_attempt_at);

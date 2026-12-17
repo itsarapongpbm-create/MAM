@@ -59,10 +59,19 @@ async function releaseExpiredReservations() {
     `, [nowIso]);
 
     if (!expiredOrders || expiredOrders.length === 0) {
-        return { expiredCount: 0 };
+        return { expiredCount: 0, affectedSkus: [] };
     }
 
+    const skuSet = new Set();
     for (const ord of expiredOrders) {
+        const orderItems = await db.allAsync(
+            'SELECT sku FROM channel_order_items WHERE order_id = ? AND sku IS NOT NULL',
+            [ord.id]
+        );
+        for (const it of orderItems || []) {
+            if (it.sku) skuSet.add(String(it.sku).trim().toUpperCase());
+        }
+
         await db.runAsync(`
             UPDATE stock_reservations
             SET status = 'EXPIRED', updated_at = CURRENT_TIMESTAMP
@@ -78,7 +87,7 @@ async function releaseExpiredReservations() {
         `, [ord.id]);
     }
 
-    return { expiredCount: expiredOrders.length };
+    return { expiredCount: expiredOrders.length, affectedSkus: Array.from(skuSet) };
 }
 
 /**

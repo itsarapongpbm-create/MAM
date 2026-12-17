@@ -1,0 +1,514 @@
+/**
+ * FlowAccount Advance — Pixel-Accurate Print Preview & A4 PDF Stylesheet
+ * Exact layout, typography, accent colors, and right sidebar matching advance.flowaccount.com
+ */
+@page {
+    size: A4 portrait;
+    margin: 0;
+}
+
+* { box-sizing: border-box; }
+
+body.fa-print-body {
+    margin: 0;
+    padding: 0;
+    background: #e6eaef;
+    font-family: 'Sarabun', 'Prompt', 'Inter', sans-serif;
+    color: #1f2937;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+}
+
+/* ================= FlowAccount Preview Top Bar ================= */
+.fa-print-topbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 62px;
+    background: #ffffff;
+    border-bottom: 1px solid #d8dee6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px;
+    z-index: 200;
+}
+.fa-print-docnum {
+    font-size: 22px;
+    font-weight: 500;
+    color: #2C97CE;
+    font-family: 'Prompt', 'Inter', sans-serif;
+}
+.fa-print-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.fa-pbtn-close {
+    background: #ffffff;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 8px 20px;
+    font-family: 'Prompt', sans-serif;
+    font-size: 14px;
+    cursor: pointer;
+}
+.fa-pbtn-close:hover { background: #f8fafc; }
+.fa-pbtn-print {
+    background: #2C97CE;
+    color: #ffffff;
+    border: 1px solid #2486b8;
+    border-radius: 6px;
+    padding: 8px 26px;
+    font-family: 'Prompt', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+.fa-pbtn-print:hover { background: #2282b5; }
+.fa-pbtn-download {
+    background: #ffffff;
+    color: #2C97CE;
+    border: 1px solid #2C97CE;
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-family: 'Prompt', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.fa-pbtn-download:hover { background: #f0f9ff; }
+
+/* ================= FlowAccount Split Preview Layout ================= */
+.fa-print-shell {
+    margin-top: 62px;
+    display: flex;
+    min-height: calc(100vh - 62px);
+}
+.fa-print-canvas-area {
+    flex: 1;
+    padding: 28px 24px 60px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    overflow-y: auto;
+}
+.fa-print-sidebar {
+    width: 300px;
+    flex-shrink: 0;
+    background: #ffffff;
+    border-left: 1px solid #d8dee6;
+    padding: 22px 20px;
+    font-family: 'Prompt', sans-serif;
+}
+.fa-pside-group {
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #eef2f6;
+}
+.fa-pside-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 10px;
+}
+.fa-pside-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+.fa-pside-chk {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13.5px;
+    color: #334155;
+    cursor: pointer;
+}
+.fa-pside-chk input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #2C97CE;
+    cursor: pointer;
+}
+.fa-pside-select, .fa-pside-num {
+    height: 34px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 0 10px;
+    font-family: 'Prompt', sans-serif;
+    font-size: 13px;
+    background: #ffffff;
+}
+.fa-pside-num { width: 62px; text-align: center; }
+
+/* ================= Exact FlowAccount A4 Page ================= */
+.fa-a4-page {
+    width: 210mm;
+    min-height: 297mm;
+    background: #ffffff;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.12);
+    padding: 15mm 16mm 14mm;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: visible;
+    page-break-after: always;
+}
+.fa-a4-page.is-multipage {
+    min-height: 297mm;
+    height: auto;
+}
+.fa-a4-page.is-multipage .fa-a4-footer {
+    margin-top: 28px;
+}
+.fa-a4-page:last-child { page-break-after: auto; }
+
+/* Top 2-Column Header */
+.fa-a4-header {
+    display: grid;
+    grid-template-columns: 1.25fr 0.95fr;
+    gap: 20px;
+    margin-bottom: 16px;
+}
+.fa-a4-logo {
+    max-height: 52px;
+    max-width: 155px;
+    object-fit: contain;
+    margin-bottom: 8px;
+    display: block;
+}
+.fa-a4-company-name {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #111827;
+    line-height: 1.4;
+}
+.fa-a4-company-info {
+    font-size: 12px;
+    color: #374151;
+    line-height: 1.5;
+    margin-bottom: 14px;
+}
+.fa-a4-party-label {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--fa-accent, #2C97CE);
+    margin-bottom: 3px;
+}
+.fa-a4-party-info {
+    font-size: 12px;
+    color: #1f2937;
+    line-height: 1.5;
+}
+
+.fa-a4-title-col {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding-top: 8px;
+}
+.fa-a4-doc-title {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--fa-accent, #2C97CE);
+    text-align: center;
+    line-height: 1.3;
+    margin: 0;
+}
+.fa-a4-doc-copy-sub {
+    font-size: 12px;
+    color: var(--fa-accent, #2C97CE);
+    text-align: center;
+    margin-top: 2px;
+}
+.fa-a4-meta-table {
+    margin-top: 10px;
+    border-top: 1px solid #e2e8f0;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 8px 0;
+    display: grid;
+    grid-template-columns: 92px 1fr;
+    row-gap: 4px;
+    font-size: 12px;
+}
+.fa-a4-meta-k {
+    color: var(--fa-accent, #2C97CE);
+    font-weight: 600;
+}
+.fa-a4-meta-v {
+    color: #111827;
+}
+
+/* Line Items Table (FlowAccount Clean Standard Template) */
+.fa-a4-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 14px;
+    font-size: 12px;
+}
+.fa-a4-table thead {
+    display: table-header-group;
+}
+.fa-a4-table tbody tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+.fa-a4-table thead th {
+    background: var(--fa-accent, #2C97CE);
+    color: #ffffff;
+    font-weight: 600;
+    padding: 7px 8px;
+    text-align: left;
+    border: none;
+}
+.fa-a4-table thead th.r { text-align: right; }
+.fa-a4-table thead th.c { text-align: center; }
+.fa-a4-table tbody td {
+    padding: 8px 8px;
+    border-bottom: 1px solid #e5e7eb;
+    vertical-align: top;
+    color: #111827;
+    line-height: 1.45;
+}
+.fa-a4-table tbody td.r { text-align: right; white-space: nowrap; }
+.fa-a4-table tbody td.c { text-align: center; white-space: nowrap; }
+.fa-a4-item-desc {
+    color: #4b5563;
+    font-size: 11.5px;
+    white-space: pre-line;
+    margin-top: 2px;
+}
+
+/* Totals + Thai Baht Text Row */
+.fa-a4-totals-grid {
+    display: grid;
+    grid-template-columns: 1fr 270px;
+    align-items: end;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+.fa-a4-baht-text {
+    font-size: 12px;
+    color: #1f2937;
+    padding-bottom: 4px;
+}
+.fa-a4-totals-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+}
+.fa-a4-totals-table td {
+    padding: 3px 0;
+}
+.fa-a4-totals-table td.lbl {
+    color: var(--fa-accent, #2C97CE);
+    text-align: right;
+    padding-right: 16px;
+    font-weight: 500;
+}
+.fa-a4-totals-table td.val {
+    text-align: right;
+    color: #111827;
+    white-space: nowrap;
+}
+.fa-a4-totals-table tr.grand td {
+    font-weight: 700;
+    font-size: 13px;
+    padding-top: 5px;
+}
+
+/* Remarks & CN/DN Reason Box */
+.fa-a4-remarks {
+    margin-top: 4px;
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: #1f2937;
+}
+.fa-a4-remarks-title {
+    color: var(--fa-accent, #2C97CE);
+    font-weight: 700;
+    font-size: 12px;
+    margin-bottom: 3px;
+}
+.fa-a4-remarks-body {
+    white-space: pre-line;
+}
+
+/* Receipt Payment Checkbox Strip (exact RE2026120022 style) */
+.fa-a4-receipt-paystrip {
+    margin-top: auto;
+    padding-top: 14px;
+    padding-bottom: 14px;
+    font-size: 11.5px;
+    color: #1f2937;
+    line-height: 2;
+}
+.fa-chk-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 13px;
+    height: 13px;
+    border: 1px solid #6b7280;
+    border-radius: 2px;
+    margin: 0 4px 0 10px;
+    font-size: 10px;
+    font-weight: 700;
+    vertical-align: -2px;
+}
+.fa-dotted-line {
+    display: inline-block;
+    border-bottom: 1px solid #9ca3af;
+    min-width: 95px;
+    padding: 0 6px;
+    text-align: center;
+}
+
+/* Bottom Signature & Stamp Footer */
+.fa-a4-footer {
+    margin-top: auto;
+    padding-top: 18px;
+    display: grid;
+    grid-template-columns: 1fr 115px 1fr;
+    align-items: end;
+    gap: 12px;
+    font-size: 11.5px;
+    color: #1f2937;
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+.fa-a4-receipt-paystrip + .fa-a4-footer {
+    margin-top: 6px;
+    padding-top: 12px;
+}
+.fa-a4-sig-col-title {
+    margin-bottom: 36px;
+    color: #374151;
+}
+.fa-a4-sig-lines {
+    display: grid;
+    grid-template-columns: 1.25fr 0.85fr;
+    gap: 14px;
+}
+.fa-a4-sig-slot {
+    text-align: center;
+    position: relative;
+}
+.fa-a4-sig-slot .sig-val {
+    min-height: 22px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    margin-bottom: 3px;
+    font-size: 11.5px;
+}
+.fa-a4-sig-slot .sig-val img {
+    max-height: 36px;
+    object-fit: contain;
+}
+.fa-a4-sig-slot .sig-line {
+    border-top: 1px solid #d1d5db;
+    padding-top: 4px;
+    color: #4b5563;
+}
+.fa-a4-stamp-col {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.fa-a4-stamp-col img {
+    max-width: 110px;
+    max-height: 76px;
+    object-fit: contain;
+    opacity: 0.92;
+}
+
+/* FlowAccount Page 2: ข้อมูลการรับชำระ (Payment Info Sheet) */
+.fa-payinfo-corner {
+    position: absolute;
+    top: 0; right: 0;
+    width: 190px; height: 110px;
+    background: linear-gradient(135deg, transparent 50%, #2C97CE 50%);
+}
+.fa-payinfo-block {
+    border-top: 1px solid #e2e8f0;
+    padding: 18px 0;
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 20px;
+    align-items: center;
+}
+.fa-bank-card {
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 14px 16px;
+    background: #f8fafc;
+}
+
+/* ================= Print Media Rules ================= */
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 0;
+    }
+    html, body.fa-print-body {
+        width: 100% !important;
+        height: auto !important;
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    .fa-print-topbar, .fa-print-sidebar, .no-print { display: none !important; }
+    .fa-print-shell { margin: 0 !important; min-height: 0 !important; display: block !important; }
+    .fa-print-canvas-area { padding: 0 !important; gap: 0 !important; display: block !important; overflow: visible !important; }
+    .fa-a4-page {
+        width: 100% !important;
+        max-width: 210mm !important;
+        /* Single-page docs stay pinned cleanly inside 1 A4 sheet */
+        min-height: 266mm !important;
+        height: auto !important;
+        padding: 12mm 13mm 10mm !important;
+        box-shadow: none !important;
+        margin: 0 auto !important;
+        overflow: visible !important;
+        break-after: page;
+        page-break-after: always;
+    }
+    /* Long docs with many items/details flow naturally across 2+ pages with repeating table header */
+    .fa-a4-page.is-multipage {
+        display: block !important;
+        min-height: auto !important;
+        height: auto !important;
+    }
+    .fa-a4-page.is-multipage .fa-a4-footer {
+        margin-top: 24px !important;
+    }
+    .fa-a4-page.fa-envelope-page {
+        min-height: 145mm !important;
+    }
+    .fa-a4-page:last-child {
+        break-after: auto !important;
+        page-break-after: auto !important;
+    }
+    .fa-a4-table thead {
+        display: table-header-group !important;
+    }
+    .fa-a4-table tbody tr,
+    .fa-a4-totals-grid,
+    .fa-a4-footer {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+    }
+}

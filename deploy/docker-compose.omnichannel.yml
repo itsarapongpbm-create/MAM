@@ -78,6 +78,12 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      TZ: Asia/Bangkok
+      PUBLIC_URL: https://${CRM_DOMAIN:-crm.giftoryth.com}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://crm.giftoryth.com,https://api.giftoryth.com,https://www.giftoryth.com}
+      JWT_SECRET: ${MAM_JWT_SECRET:?Set MAM_JWT_SECRET (>= 32 random chars)}
+      ADMIN_INITIAL_PASSWORD: ${MAM_ADMIN_INITIAL_PASSWORD:-}
+      COOKIE_SECURE: "true"
       DATABASE_URL: postgresql://${MAM_POSTGRES_USER:-giftory_user}:${MAM_POSTGRES_PASSWORD}@postgres-mam:5432/${MAM_POSTGRES_DB:-giftory_db}
       S3_ENDPOINT: http://minio:9000
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
@@ -86,6 +92,16 @@ services:
       MINIO_BUCKET_DOCUMENTS: ${MINIO_BUCKET_DOCUMENTS:-giftory-documents}
       MINIO_BUCKET_SLIPS: ${MINIO_BUCKET_SLIPS:-giftory-slips}
       MAM_INTEGRATION_API_KEY: ${MAM_INTEGRATION_API_KEY:?Set MAM_INTEGRATION_API_KEY}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM: ${RESEND_FROM:-}
+      ENABLE_OPS_ALERTS: ${ENABLE_OPS_ALERTS:-false}
+      SMTP_ENABLED: ${SMTP_ENABLED:-true}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       SHOPEE_ENV: ${SHOPEE_ENV:-production}
       SHOPEE_PARTNER_ID: ${SHOPEE_PARTNER_ID:-}
       SHOPEE_PARTNER_KEY: ${SHOPEE_PARTNER_KEY:-}
@@ -93,6 +109,9 @@ services:
       LINE_CHANNEL_ACCESS_TOKEN: ${LINE_CHANNEL_ACCESS_TOKEN:-}
       LINE_CHANNEL_SECRET: ${LINE_CHANNEL_SECRET:-}
       LINE_ADMIN_USER_ID: ${LINE_ADMIN_USER_ID:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      META_VERIFY_TOKEN: ${META_VERIFY_TOKEN:-}
+      META_PAGE_ACCESS_TOKEN: ${META_PAGE_ACCESS_TOKEN:-}
     depends_on:
       postgres-mam:
         condition: service_healthy

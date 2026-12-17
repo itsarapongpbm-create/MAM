@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="../assets/css/auth.css?v=30">
     <link rel="stylesheet" href="../assets/css/dashboard.css?v=30">
     <link rel="stylesheet" href="../assets/css/document-editor.css?v=25">
-    <link rel="stylesheet" href="../assets/css/inventory.css?v=12">
+    <link rel="stylesheet" href="../assets/css/inventory.css?v=13">
     <link rel="stylesheet" href="../assets/css/theme.css?v=31">
 </head>
 <body class="dashboard-body">
@@ -290,8 +290,9 @@
                         </svg>
                         <span>Excel</span>
                     </button>
-                    <button type="button" class="btn-primary" onclick="openCreateProductModal()" style="height: 38px; padding: 0 14px; margin: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; box-sizing: border-box;">
-                        <span>+ เพิ่มวัตถุดิบ</span>
+                    <button type="button" class="btn-primary" onclick="openCreateProductModal()" style="height: 38px; padding: 0 14px; margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; box-sizing: border-box;">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                        <span>เพิ่มสินค้า / บริการ</span>
                     </button>
                 </div>
             </div>
@@ -339,6 +340,10 @@
                     <button type="button" class="cat-pill" data-cat="สินค้าพรีเมียมและแก้วน้ำ" style="display: inline-flex; align-items: center; gap: 6px;">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 12 20 22 4 22 4 12"></polyline><rect x="2" y="7" width="20" height="5"></rect><line x1="12" y1="22" x2="12" y2="7"></line><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path></svg>
                         <span>โบว์และของตกแต่ง (<span id="catPillPrm">10</span>)</span>
+                    </button>
+                    <button type="button" class="cat-pill" data-cat="GENERAL_OR_SERVICE" style="display: inline-flex; align-items: center; gap: 6px;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                        <span>สินค้าทั่วไป / บริการ (<span id="catPillOther">0</span>)</span>
                     </button>
                 </div>
                 <div style="font-size: 12.5px; color: #64748b; display: flex; align-items: center; gap: 8px;">
@@ -453,237 +458,189 @@
         </main>
     </div>
 
-    <!-- ================= Product Create / Edit Modal ================= -->
+    <!-- ================= Product / Service Create & Edit Modal (Document-Ready) ================= -->
     <div class="modal-overlay" id="productModal" style="display: none;">
-        <div class="modal-card" style="max-width: 660px; width: 94%;">
+        <div class="modal-card" style="max-width: 560px; width: 94%;">
             <div class="modal-header">
                 <div>
-                    <h3 id="productModalTitle" style="font-size: 16px; font-weight: 700; color: #0f172a; margin: 0;">+ เพิ่มวัตถุดิบใหม่เข้าคลัง (ขนม / โบว์ / ตะกร้า)</h3>
-                    <div style="font-size: 11.5px; color: #64748b; margin-top: 1px;">บันทึกข้อมูลขนม วัตถุดิบประกอบ หรือบรรจุภัณฑ์สำหรับใช้จัดกระเช้า</div>
+                    <h3 id="productModalTitle" style="font-size: 16px; font-weight: 700; color: #0f172a; margin: 0;">เพิ่มสินค้า / บริการใหม่</h3>
+                    <div style="font-size: 11.5px; color: #64748b; margin-top: 2px;">ใช้ได้ทั้งในคลังสต็อก จัดกระเช้า และเลือกใส่ในใบเสนอราคา / ใบกำกับภาษี / ใบสั่งซื้อ</div>
                 </div>
                 <button type="button" class="modal-close" onclick="closeProductModal()">&times;</button>
             </div>
             <form id="productForm" style="display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; margin: 0; padding: 0;">
                 <input type="hidden" id="modalProductId">
+                <input type="hidden" id="productTypeInput" value="PRODUCT">
 
-                <!-- Scrollable Body (Inputs scroll smoothly, Header & Footer stay permanently visible) -->
-                <div class="modal-body-scroll">
-                    <!-- 1. Category Quick Selector -->
-                    <div style="margin-bottom: 12px;" id="modalCategorySelectorWrap">
-                        <label class="input-label required" style="display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 4px;">เลือกหมวดหมู่วัตถุดิบ *</label>
-                        <div class="category-preset-group">
-                            <button type="button" class="cat-select-btn active" id="btnCatSnk" onclick="selectModalCategory('ขนมและของทานเล่น', 'SNK')">
-                                <span style="display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: #7D0A0A;">
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M8 12h.01M12 16h.01M16 12h.01M12 8h.01"></path></svg>
-                                </span>
-                                <div>
-                                    <div class="cat-btn-title">ขนมและของทานเล่น</div>
-                                    <div class="cat-btn-sub">รหัสชุด SNK-xxx</div>
-                                </div>
+                <!-- Scrollable Body -->
+                <div class="modal-body-scroll" style="display: flex; flex-direction: column; gap: 14px;">
+                    <!-- 1. Type Switcher (Product vs Service) -->
+                    <div>
+                        <label class="modal-field-label">ประเภท <span class="req-mark">*</span></label>
+                        <div class="item-type-segment">
+                            <button type="button" class="type-seg-btn active" id="btnTypeProduct" onclick="setModalItemType('PRODUCT')">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+                                <span>สินค้า / วัตถุดิบ</span>
+                                <small>นับสต็อก</small>
                             </button>
-                            <button type="button" class="cat-select-btn" id="btnCatBag" onclick="selectModalCategory('แบบกระเป๋าและกระเช้า', 'BAG')">
-                                <span style="display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: #7D0A0A;">
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
-                                </span>
-                                <div>
-                                    <div class="cat-btn-title">แบบกระเป๋าและกระเช้า</div>
-                                    <div class="cat-btn-sub">รหัสชุด BAG-xxx</div>
-                                </div>
-                            </button>
-                            <button type="button" class="cat-select-btn" id="btnCatPrm" onclick="selectModalCategory('สินค้าพรีเมียมและแก้วน้ำ', 'PRM')">
-                                <span style="display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: #7D0A0A;">
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 12 20 22 4 22 4 12"></polyline><rect x="2" y="7" width="20" height="5"></rect><line x1="12" y1="22" x2="12" y2="7"></line><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path></svg>
-                                </span>
-                                <div>
-                                    <div class="cat-btn-title">โบว์ / ของตกแต่ง</div>
-                                    <div class="cat-btn-sub">รหัสชุด PRM-xxx</div>
-                                </div>
+                            <button type="button" class="type-seg-btn" id="btnTypeService" onclick="setModalItemType('SERVICE')">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                                <span>บริการ</span>
+                                <small>ไม่นับสต็อก</small>
                             </button>
                         </div>
-                        <input type="hidden" id="productCategoryInput" value="ขนมและของทานเล่น">
                     </div>
 
-                    <!-- 2. SKU and Product Name -->
-                    <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-bottom: 10px;">
+                    <!-- 2. SKU & Item Name -->
+                    <div class="modal-grid-sku-name">
                         <div>
-                            <label class="input-label required" style="display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 4px;">รหัสสินค้า (SKU)</label>
+                            <label class="modal-field-label" for="productCodeInput">รหัส (SKU) <span class="req-mark">*</span></label>
                             <div style="display: flex; gap: 6px;">
-                                <input type="text" id="productCodeInput" class="form-control" placeholder="SNK-301" required style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 10px; font-family: monospace; font-weight: 700; font-size: 13.5px; box-sizing: border-box; color: #7D0A0A;">
-                                <button type="button" class="btn-secondary" onclick="triggerAutoSuggestSku()" title="สร้างรหัสถัดไปอัตโนมัติ" style="height: 36px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; cursor: pointer; white-space: nowrap; font-size: 12px; font-weight: 600;">Auto</button>
+                                <input type="text" id="productCodeInput" class="modal-input modal-input-sku" placeholder="PRD-001" required>
+                                <button type="button" class="modal-auto-btn" onclick="triggerAutoSuggestSku()" title="สร้างรหัสถัดไปอัตโนมัติ">Auto</button>
                             </div>
                         </div>
                         <div>
-                            <label class="input-label required" style="display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 4px;">ชื่อสินค้า / วัตถุดิบ *</label>
-                            <input type="text" id="productNameInput" class="form-control" placeholder="เช่น คุกกี้เนยสดเดนมาร์ก, กระเช้าหวายทรงรี..." required style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 12px; font-family: inherit; font-size: 13px; box-sizing: border-box;">
+                            <label class="modal-field-label" for="productNameInput">ชื่อสินค้า / บริการ <span class="req-mark">*</span></label>
+                            <input type="text" id="productNameInput" class="modal-input" placeholder="เช่น คุกกี้เนยสด, ค่าออกแบบการ์ด, ค่าจัดส่ง..." required>
                         </div>
                     </div>
 
-                    <!-- 3. Unit and Brand/Specification -->
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+                    <!-- 3. Category, Unit & VAT (Document Standard Row) -->
+                    <div class="modal-grid-3">
                         <div>
-                            <label class="input-label" style="display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 4px;">แบรนด์ / ผู้ผลิต (Brand / Vendor)</label>
-                            <input type="text" id="productBrandInput" class="form-control" placeholder="เช่น ดอยคำ, ยังเกอร์ฟาร์ม, PDM หรือเว้นว่าง" style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 12px; font-family: inherit; font-size: 12.5px; box-sizing: border-box;">
+                            <label class="modal-field-label" for="productCategoryInput">หมวดหมู่</label>
+                            <select id="productCategoryInput" class="modal-input modal-select" style="width: 100%;" onchange="onModalCategoryChange()">
+                                <option value="สินค้าทั่วไป">สินค้าทั่วไป (PRD)</option>
+                                <option value="ขนมและของทานเล่น">ขนมและของทานเล่น (SNK)</option>
+                                <option value="แบบกระเป๋าและกระเช้า">กระเป๋าและกระเช้า (BAG)</option>
+                                <option value="สินค้าพรีเมียมและแก้วน้ำ">โบว์ / ของตกแต่ง (PRM)</option>
+                                <option value="งานบริการ">งานบริการ (SRV)</option>
+                                <option value="ค่าจัดส่ง / ขนส่ง">ค่าจัดส่ง / ขนส่ง (SRV)</option>
+                                <option value="งานออกแบบ / พิมพ์โลโก้">ออกแบบ / พิมพ์โลโก้ (SRV)</option>
+                            </select>
                         </div>
                         <div>
-                            <label class="input-label required" style="display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 4px;">หน่วยนับ *</label>
-                            <select id="productUnitSelect" class="form-control" style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 10px; font-family: inherit; font-size: 13px; box-sizing: border-box; background: #fff;">
-                                <optgroup label="ขนม / เครื่องดื่ม">
-                                    <option value="ซอง" selected>ซอง</option>
+                            <label class="modal-field-label" for="productUnitSelect">หน่วยนับ <span class="req-mark">*</span></label>
+                            <select id="productUnitSelect" class="modal-input modal-select" style="width: 100%;">
+                                <optgroup label="ทั่วไป / งานเอกสาร">
+                                    <option value="ชิ้น" selected>ชิ้น</option>
+                                    <option value="ชุด">ชุด</option>
+                                    <option value="งาน">งาน</option>
+                                    <option value="ครั้ง">ครั้ง</option>
+                                    <option value="รายการ">รายการ</option>
                                     <option value="กล่อง">กล่อง</option>
+                                    <option value="แพ็ค">แพ็ค</option>
+                                    <option value="เดือน">เดือน</option>
+                                    <option value="ชั่วโมง">ชั่วโมง</option>
+                                </optgroup>
+                                <optgroup label="วัตถุดิบ / กระเช้า">
+                                    <option value="ซอง">ซอง</option>
                                     <option value="กระปุก">กระปุก</option>
                                     <option value="กระป๋อง">กระป๋อง</option>
                                     <option value="ขวด">ขวด</option>
                                     <option value="ถุง">ถุง</option>
-                                    <option value="แพ็ค">แพ็ค</option>
-                                    <option value="ชิ้น">ชิ้น</option>
-                                </optgroup>
-                                <optgroup label="กระเช้า / บรรจุภัณฑ์">
                                     <option value="ใบ">ใบ</option>
-                                    <option value="ชุด">ชุด</option>
-                                </optgroup>
-                                <optgroup label="โบว์ / ตกแต่ง / พรีเมียม">
                                     <option value="อัน">อัน</option>
                                     <option value="ม้วน">ม้วน</option>
                                     <option value="เส้น">เส้น</option>
                                 </optgroup>
                             </select>
                         </div>
+                        <div>
+                            <label class="modal-field-label" for="productVatSelect">ภาษี (VAT)</label>
+                            <select id="productVatSelect" class="modal-input modal-select" style="width: 100%;">
+                                <option value="7" selected>VAT 7%</option>
+                                <option value="0">ยกเว้น VAT (0%)</option>
+                            </select>
+                        </div>
                     </div>
 
-                    <!-- 4. Cost, Price, and Quick Markup -->
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 6px;">
+                    <!-- 4. Selling Price & Cost Price -->
+                    <div class="modal-grid-2">
                         <div>
-                            <label class="input-label required" style="display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 4px;">ราคาทุนเฉลี่ย (บาท) *</label>
-                            <input type="number" step="0.01" min="0" id="productCostPriceInput" class="form-control" placeholder="0.00" required style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 10px; font-family: inherit; font-size: 13.5px; font-weight: 700; box-sizing: border-box; text-align: right;">
-                        </div>
-                        <div>
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                                <label class="input-label required" style="font-size: 12.5px; font-weight: 600; color: #334155; margin: 0;">ราคาขาย (บาท) *</label>
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                                <label class="modal-field-label" for="productUnitPriceInput" style="margin: 0;">ราคาขาย (บาท) <span class="req-mark">*</span></label>
                                 <div style="display: flex; gap: 4px;">
-                                    <button type="button" class="markup-pill-btn" onclick="applyMarkup(30)" title="บวกกำไร 30%">+30%</button>
-                                    <button type="button" class="markup-pill-btn" onclick="applyMarkup(50)" title="บวกกำไร 50%">+50%</button>
-                                    <button type="button" class="markup-pill-btn" onclick="applyMarkup(100)" title="บวกกำไร 100%">+100%</button>
+                                    <button type="button" class="markup-pill-btn" onclick="applyMarkup(30)" title="คำนวณจากราคาทุน +30%">+30%</button>
+                                    <button type="button" class="markup-pill-btn" onclick="applyMarkup(50)" title="คำนวณจากราคาทุน +50%">+50%</button>
                                 </div>
                             </div>
-                            <input type="number" step="0.01" min="0" id="productUnitPriceInput" class="form-control" placeholder="0.00" required style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 10px; font-family: inherit; font-size: 13.5px; font-weight: 700; box-sizing: border-box; text-align: right;">
-                        </div>
-                    </div>
-
-                    <!-- Margin preview box -->
-                    <div id="productMarginPreview" style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 6px 12px; font-size: 12px; color: #475569; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
-                        <span>กำไรต่อหน่วยโดยประมาณ:</span>
-                        <strong id="marginProfitText" style="color: #059669;">฿ 0.00 (0%)</strong>
-                    </div>
-
-                    <!-- 5. Opening Stock & Min Stock Level -->
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
-                        <div id="openingStockGroup">
-                            <label class="input-label" style="display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 4px;">จำนวนสต็อกตั้งต้น (Opening Stock)</label>
-                            <input type="number" step="1" min="0" id="productOpeningQtyInput" class="form-control" value="0" placeholder="0" style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 10px; font-family: inherit; font-size: 13.5px; box-sizing: border-box; text-align: right;">
-                            <small style="color: #64748b; font-size: 10.5px;">บันทึกเป็นยอดยกมาเริ่มต้นใน Stock Card</small>
+                            <input type="number" step="0.01" min="0" id="productUnitPriceInput" class="modal-input modal-input-num" placeholder="0.00" required>
                         </div>
                         <div>
-                            <label class="input-label" style="display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 4px;">จุดเตือนสั่งซื้อขั้นต่ำ (Min Stock Level)</label>
-                            <input type="number" step="1" min="0" id="productMinStockInput" class="form-control" value="5" placeholder="5" style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 10px; font-family: inherit; font-size: 13.5px; box-sizing: border-box; text-align: right;">
-                            <small style="color: #64748b; font-size: 10.5px;">แจ้งเตือนสถานะ "ใกล้หมดสต็อก" เมื่อยอดต่ำกว่านี้</small>
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                                <label class="modal-field-label" for="productCostPriceInput" style="margin: 0;">ราคาทุน (บาท)</label>
+                                <span id="marginProfitText" style="font-size: 11px; font-weight: 600; color: #64748b;"></span>
+                            </div>
+                            <input type="number" step="0.01" min="0" id="productCostPriceInput" class="modal-input modal-input-num" placeholder="0.00">
                         </div>
                     </div>
 
-                    <!-- 6. Product Image (Upload File or URL) -->
-                    <div style="margin-bottom: 10px;">
-                        <label class="input-label" style="display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 4px;">รูปภาพวัตถุดิบ (Product Image)</label>
-                        <div class="product-image-upload-wrapper">
-                            <!-- Mode Tabs -->
-                            <div class="image-upload-tabs">
-                                <button type="button" class="img-tab-btn active" id="tabUploadFile" onclick="switchImageMode('upload')" style="display: inline-flex; align-items: center; gap: 6px;">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-                                    <span>แนบไฟล์ภาพจากเครื่อง</span>
-                                </button>
-                                <button type="button" class="img-tab-btn" id="tabImageUrl" onclick="switchImageMode('url')" style="display: inline-flex; align-items: center; gap: 6px;">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-                                    <span>ใช้ลิงก์ภาพ / ภาพตัวอย่าง</span>
-                                </button>
-                            </div>
-
-                            <!-- Tab 1: File Upload / Dropzone -->
-                            <div id="panelUploadFile" class="image-upload-panel">
-                                <input type="file" id="productFileInput" accept="image/png, image/jpeg, image/webp, image/gif" style="display: none;" onchange="handleImageFileSelect(this)">
-                                
-                                <div class="image-dropzone" id="imageDropzone" onclick="document.getElementById('productFileInput').click()" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleFileDrop(event)">
-                                    <div class="dropzone-empty" id="dropzoneEmpty">
-                                        <div class="dropzone-icon">
-                                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7D0A0A" stroke-width="2">
-                                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                                                <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                                                <polyline points="21 15 16 10 5 21"></polyline>
-                                            </svg>
-                                        </div>
-                                        <div class="dropzone-text">
-                                            <strong>คลิกเพื่อเลือกไฟล์ภาพ</strong> หรือลากรูปมาวางที่นี่
-                                        </div>
-                                        <div class="dropzone-hint">
-                                            รองรับ JPG, PNG, WEBP (สูงสุด 10MB) หรือกด Ctrl+V เพื่อวางรูปภาพ
-                                        </div>
-                                    </div>
-
-                                    <!-- Preview when image is uploaded -->
-                                    <div class="dropzone-preview" id="dropzonePreview" style="display: none;">
-                                        <img id="uploadPreviewImg" src="" alt="Preview">
-                                        <div class="dropzone-preview-info">
-                                            <div class="preview-filename" id="previewFileName">filename.jpg</div>
-                                            <div class="preview-filesize" id="previewFileSize">อัปโหลดสำเร็จ</div>
-                                            <div class="preview-actions">
-                                                <button type="button" class="btn-preview-change" onclick="event.stopPropagation(); document.getElementById('productFileInput').click();" style="display: inline-flex; align-items: center; gap: 4px;">
-                                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-                                                    <span>เปลี่ยนรูป</span>
-                                                </button>
-                                                <button type="button" class="btn-preview-remove" onclick="event.stopPropagation(); removeUploadedImage();" style="display: inline-flex; align-items: center; gap: 4px;">
-                                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                                    <span>ลบรูป</span>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- Uploading spinner -->
-                                    <div class="dropzone-loading" id="dropzoneLoading" style="display: none;">
-                                        <div class="spinner-small" style="margin: 0 auto 6px;"></div>
-                                        <div style="font-size: 12px; font-weight: 600; color: #7D0A0A;">กำลังอัปโหลดและประมวลผลรูปภาพ...</div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Tab 2: URL & Preset Chips -->
-                            <div id="panelImageUrl" class="image-upload-panel" style="display: none;">
-                                <div style="display: flex; gap: 8px; align-items: center;">
-                                    <input type="url" id="productImageUrlInput" class="form-control" placeholder="https://..." style="flex: 1; height: 34px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 10px; font-family: inherit; font-size: 12px; box-sizing: border-box;" oninput="handleUrlInput(this.value)">
-                                    <img id="productImagePreviewThumb" src="https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=400&q=80" class="product-img-thumb" alt="Preview" style="width: 40px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd5e1;">
-                                </div>
-                                <div class="preset-chips-wrap" style="margin-top: 6px;">
-                                    <span style="font-size: 10.5px; color: #64748b; padding: 2px 0;">เลือกภาพตัวอย่าง:</span>
-                                    <button type="button" class="preset-chip" onclick="applyImagePreset('cookies')">คุกกี้</button>
-                                    <button type="button" class="preset-chip" onclick="applyImagePreset('chocolate')">ช็อกโกแลต</button>
-                                    <button type="button" class="preset-chip" onclick="applyImagePreset('coffee')">ชา/กาแฟ</button>
-                                    <button type="button" class="preset-chip" onclick="applyImagePreset('basket')">ตะกร้าหวาย</button>
-                                    <button type="button" class="preset-chip" onclick="applyImagePreset('bag')">กระเป๋าผ้า</button>
-                                    <button type="button" class="preset-chip" onclick="applyImagePreset('ribbon')">โบว์</button>
-                                    <button type="button" class="preset-chip" onclick="applyImagePreset('mug')">แก้วน้ำ</button>
-                                </div>
-                            </div>
+                    <!-- 5. Stock Fields (Shown only for PRODUCT, auto-hidden for SERVICE) -->
+                    <div id="productStockSection" class="modal-grid-2">
+                        <div id="openingStockGroup">
+                            <label class="modal-field-label" for="productOpeningQtyInput">สต็อกตั้งต้น</label>
+                            <input type="number" step="1" min="0" id="productOpeningQtyInput" class="modal-input modal-input-num" value="0" placeholder="0">
+                        </div>
+                        <div>
+                            <label class="modal-field-label" for="productMinStockInput">แจ้งเตือนสต็อกต่ำกว่า</label>
+                            <input type="number" step="1" min="0" id="productMinStockInput" class="modal-input modal-input-num" value="5" placeholder="5">
                         </div>
                     </div>
 
-                    <!-- 7. Description / Net Weight -->
+                    <!-- 6. Description (Appears under item name on Documents) -->
                     <div>
-                        <label class="input-label" style="display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 4px;">รายละเอียด / คุณสมบัติ / ขนาด (Description)</label>
-                        <textarea id="productDescInput" class="form-control" rows="2" placeholder="เช่น รสชาติ, ปริมาณสุทธิ (เช่น 150g), สเปกตะกร้าขนาด 12 นิ้ว หรือจุดเด่นของวัตถุดิบ" style="width: 100%; height: 52px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 10px; font-family: inherit; font-size: 12.5px; box-sizing: border-box; resize: vertical;"></textarea>
+                        <label class="modal-field-label" for="productDescInput">รายละเอียดบนเอกสาร (ไม่บังคับ)</label>
+                        <textarea id="productDescInput" class="modal-textarea" rows="2" placeholder="ระบุรายละเอียดเพิ่มเติม เช่น ขนาด ปริมาณ เงื่อนไข หรือสเปกที่ต้องการแสดงใต้ชื่อรายการในเอกสาร"></textarea>
+                    </div>
+
+                    <!-- 7. Compact Optional Bar: Image & Brand -->
+                    <div class="modal-extra-strip">
+                        <input type="file" id="productFileInput" accept="image/png, image/jpeg, image/webp, image/gif" style="display: none;" onchange="handleImageFileSelect(this)">
+                        <div class="compact-image-row" id="imageDropzone" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleFileDrop(event)">
+                            <div class="compact-thumb-box" onclick="document.getElementById('productFileInput').click()" title="คลิกเพื่อแนบรูปภาพ">
+                                <img id="uploadPreviewImg" src="" alt="Preview" style="display: none;">
+                                <svg id="compactThumbPlaceholder" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8">
+                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                                    <polyline points="21 15 16 10 5 21"></polyline>
+                                </svg>
+                            </div>
+                            <div class="compact-img-meta">
+                                <div id="previewFileName" class="compact-img-title">รูปภาพสินค้า (ไม่บังคับ)</div>
+                                <div id="previewFileSize" class="compact-img-sub">รองรับ JPG, PNG, WEBP หรือวางรูปด้วย Ctrl+V</div>
+                            </div>
+                            <div class="compact-img-actions">
+                                <button type="button" class="btn-compact-action" onclick="document.getElementById('productFileInput').click()">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                                    <span id="btnUploadLabel">แนบรูป</span>
+                                </button>
+                                <button type="button" id="btnRemoveCompactImg" class="btn-compact-remove" onclick="removeUploadedImage()" style="display: none;" title="ลบรูปภาพ">ลบ</button>
+                            </div>
+                            <div id="dropzoneLoading" class="compact-upload-loading" style="display: none;">กำลังอัปโหลด...</div>
+                        </div>
+
+                        <details id="modalOptionalDetails" class="modal-optional-details">
+                            <summary>ข้อมูลเพิ่มเติม (แบรนด์ / ลิงก์รูปภาพ)</summary>
+                            <div class="modal-grid-2" style="margin-top: 8px;">
+                                <div>
+                                    <label class="modal-field-label" for="productBrandInput">แบรนด์ / ผู้ผลิต</label>
+                                    <input type="text" id="productBrandInput" class="modal-input" placeholder="เช่น ดอยคำ, PDM (ไม่บังคับ)">
+                                </div>
+                                <div>
+                                    <label class="modal-field-label" for="productImageUrlInput">ลิงก์รูปภาพ (URL)</label>
+                                    <input type="url" id="productImageUrlInput" class="modal-input" placeholder="https://..." oninput="handleUrlInput(this.value)">
+                                </div>
+                            </div>
+                        </details>
                     </div>
                 </div>
 
-                <!-- Pinned Modal Footer (Always stays fixed at the bottom, never cut off) -->
+                <!-- Pinned Modal Footer -->
                 <div class="modal-footer" style="margin: 0 !important; width: 100% !important; box-sizing: border-box; padding: 12px 20px; background: #f8fafc; border-top: 1px solid #e2e8f0; display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-shrink: 0; border-bottom-left-radius: 14px; border-bottom-right-radius: 14px;">
                     <button type="button" class="btn-secondary" onclick="closeProductModal()" style="height: 36px; padding: 0 16px; border-radius: 7px; font-size: 13px;">ยกเลิก</button>
-                    <button type="submit" id="btnSubmitProduct" class="btn-primary" style="height: 36px; padding: 0 20px; border-radius: 7px; font-weight: 700; font-size: 13px;">บันทึกข้อมูลสินค้า</button>
+                    <button type="submit" id="btnSubmitProduct" class="btn-primary" style="height: 36px; padding: 0 20px; border-radius: 7px; font-weight: 700; font-size: 13px;">บันทึกข้อมูล</button>
                 </div>
             </form>
         </div>
@@ -755,7 +712,7 @@
                 <!-- 1. COUNT Mode Inputs -->
                 <div class="input-group" id="inputGroupCount">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                        <label class="input-label required" style="font-size: 13px; font-weight: 600; color: #334155; margin: 0;">จำนวนที่ตรวจนับได้จริงในคลัง (New Quantity) *</label>
+                        <label class="input-label required" style="font-size: 13px; font-weight: 600; color: #334155; margin: 0;">จำนวนที่ตรวจนับได้จริงในคลัง (New Quantity)</label>
                         <span style="font-size: 11.5px; color: #64748b;">(นับได้เท่าไหร่ ป้อนค่านั้น)</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 6px;">
@@ -777,7 +734,7 @@
                 <!-- 2. IN Mode Inputs -->
                 <div class="input-group" id="inputGroupIn" style="display: none;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                        <label class="input-label required" style="font-size: 13px; font-weight: 600; color: #065f46; margin: 0;">จำนวนที่รับเข้าเพิ่มเติม (+ In) *</label>
+                        <label class="input-label required" style="font-size: 13px; font-weight: 600; color: #065f46; margin: 0;">จำนวนที่รับเข้าเพิ่มเติม (+ In)</label>
                         <span style="font-size: 11.5px; color: #059669;">(บวกเพิ่มจากยอดปัจจุบัน)</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 6px;">
@@ -801,7 +758,7 @@
                 <!-- 3. OUT Mode Inputs -->
                 <div class="input-group" id="inputGroupOut" style="display: none;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                        <label class="input-label required" style="font-size: 13px; font-weight: 600; color: #991b1b; margin: 0;">จำนวนที่ตัดจ่าย / ชำรุด (- Out) *</label>
+                        <label class="input-label required" style="font-size: 13px; font-weight: 600; color: #991b1b; margin: 0;">จำนวนที่ตัดจ่าย / ชำรุด (- Out)</label>
                         <span style="font-size: 11.5px; color: #dc2626;">(หักออกจากยอดปัจจุบัน)</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 6px;">
@@ -835,7 +792,7 @@
 
                 <!-- Reason Selector (Tailored for Gift Hamper & Food Business) -->
                 <div class="input-group" style="margin-bottom: 14px;">
-                    <label class="input-label required" style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px;">เหตุผลการปรับปรุงยอด *</label>
+                    <label class="input-label required" style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px;">เหตุผลการปรับปรุงยอด</label>
                     <select id="adjustReasonSelect" class="form-control" required style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 12px; font-family: inherit; font-size: 13px; box-sizing: border-box; background: #fff;">
                         <option value="ตรวจนับสินค้าจริงประจำรอบ (Physical Inventory Count)">ตรวจนับสินค้าจริงประจำรอบ (Physical Inventory Count)</option>
                         <option value="รับสินค้าเข้าจากผู้ผลิต / ซัพพลายเออร์ส่งของ">รับสินค้าเข้าจากผู้ผลิต / ซัพพลายเออร์ส่งของ</option>
@@ -944,7 +901,7 @@
     <!-- Scripts -->
     <script src="../assets/js/modules/doc-toast.js"></script>
     <script src="../assets/js/auth-guard.js?v=15"></script>
-    <script src="../assets/js/inventory.js?v=6"></script>
+    <script src="../assets/js/inventory.js?v=7"></script>
     <script src="../assets/js/theme-manager.js"></script>
     <script src="/assets/js/global-navbar.js"></script>
 </body>

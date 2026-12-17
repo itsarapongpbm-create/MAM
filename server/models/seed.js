@@ -38,11 +38,26 @@ async function seedInitialData(db) {
 
     // 2. Seed default Admin user only if users table is completely empty
     const userCount = await db.getAsync('SELECT COUNT(*) as count FROM users');
-    if (userCount && userCount.count === 0) {
+    if (userCount && Number(userCount.count) === 0) {
+        const isProd = process.env.NODE_ENV === 'production';
+        const initialPassword = String(process.env.ADMIN_INITIAL_PASSWORD || '').trim();
+        let passwordToUse = initialPassword;
+
+        if (!passwordToUse) {
+            if (isProd) {
+                const crypto = require('crypto');
+                passwordToUse = crypto.randomBytes(12).toString('base64url');
+                console.warn('[SECURITY] ADMIN_INITIAL_PASSWORD not set in production. Generated one-time Admin password (change immediately after login):', passwordToUse);
+            } else {
+                passwordToUse = 'admin123';
+                console.warn('[DEV SEED] Using default development Admin password. Set ADMIN_INITIAL_PASSWORD in .env before production.');
+            }
+        }
+
         await db.runAsync(`
-            INSERT INTO users (company_id, username, email, password, name, role, phone, avatar, status)
-            VALUES (1, 'admin', 'admin@mamdesign.co.th', ?, 'คุณอิศรพงศ์ โพธิ์งาม', 'ADMIN', '095-939-3979', 'https://ui-avatars.com/api/?name=Itsarapong+Po&background=7D0A0A&color=fff&size=128', 'ACTIVE');
-        `, [hashPassword('admin123')]);
+            INSERT INTO users (company_id, username, email, password, name, role, phone, avatar, status, token_version)
+            VALUES (1, 'admin', 'admin@mamdesign.co.th', ?, 'คุณอิศรพงศ์ โพธิ์งาม', 'ADMIN', '095-939-3979', 'https://ui-avatars.com/api/?name=Itsarapong+Po&background=7D0A0A&color=fff&size=128', 'ACTIVE', 0);
+        `, [hashPassword(passwordToUse)]);
         console.log('Seeded default Admin user.');
     }
 }

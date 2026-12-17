@@ -40,3 +40,26 @@ docker exec omnichannel-giftoryth-web npx prisma db push
 - **จัดการช่องทางและผูก SKU**:
   - เข้าหน้า `https://api.giftoryth.com/channels/index.html`
   - เข้าหน้าจัดการออเดอร์ออนไลน์ที่ `https://api.giftoryth.com/orders/index.html`
+
+## 6. ตั้งเวลาสำรองข้อมูลอัตโนมัติ (PostgreSQL + MinIO + Off-Site S3)
+สำรองทั้งฐานข้อมูล PostgreSQL (บีบอัด `.sql.gz`) และไฟล์ใน MinIO (`giftory-products`, `giftory-documents`, `giftory-slips`) อัตโนมัติทุกคืนเวลา 02:00 น. พร้อมส่งออกนอกเครื่อง (Off-Site R2/S3 หากตั้งค่า `BACKUP_S3_*` ใน `.env.production`):
+```bash
+chmod +x /srv/giftory/MAM/deploy/backup-cron.sh
+(crontab -l 2>/dev/null; echo "0 2 * * * TZ=Asia/Bangkok /srv/giftory/MAM/deploy/backup-cron.sh >> /var/log/mam-backup.log 2>&1") | crontab -
+```
+ทดสอบรันด้วยมือทันที:
+```bash
+/srv/giftory/MAM/deploy/backup-cron.sh
+```
+
+## 7. กู้คืนข้อมูลจาก Backup (Disaster Recovery Restore)
+```bash
+# 1. ดูรายการไฟล์สำรองที่มีอยู่
+node scripts/restore-db.js --list
+
+# 2. ทดสอบความสมบูรณ์และ SHA-256 โดยยังไม่ทับข้อมูลจริง
+node scripts/restore-db.js --backup backup_YYYY-MM-DD_HHMMSS --dry-run
+
+# 3. กู้คืนจริง (PostgreSQL + MinIO)
+node scripts/restore-db.js --backup backup_YYYY-MM-DD_HHMMSS --target all --confirm
+```

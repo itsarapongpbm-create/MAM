@@ -12,9 +12,13 @@ const {
     pushLineMessage,
     logLineEvent
 } = require('../services/line.service');
+const { receiveInboundMessage } = require('../services/chat.service');
+const { requireAuth, requireRole } = require('../middleware/auth.middleware');
+
+const allowUnverifiedWebhooks = process.env.NODE_ENV !== 'production' && process.env.ALLOW_UNVERIFIED_WEBHOOKS === 'true';
 
 // 1. ตรวจสอบสถานะการตั้งค่า LINE Messaging API
-router.get('/status', async (_req, res) => {
+router.get('/status', requireAuth, requireRole('ADMIN', 'ACCOUNTANT'), async (_req, res) => {
     try {
         const cfg = getLineConfig();
         const lineOrders = await db.getAsync("SELECT COUNT(*) as total FROM channel_orders WHERE channel = 'LINE'");
@@ -34,7 +38,7 @@ router.get('/status', async (_req, res) => {
 });
 
 // 2. ทดสอบส่งข้อความแจ้งเตือนไปยัง LINE Admin
-router.post('/test-notify', async (req, res) => {
+router.post('/test-notify', requireAuth, requireRole('ADMIN', 'ACCOUNTANT'), async (req, res) => {
     try {
         const cfg = getLineConfig();
         const target = String(req.body?.to || cfg.adminUserId || '').trim();
@@ -56,7 +60,12 @@ router.post('/webhook', async (req, res) => {
         const sig = req.headers['x-line-signature'] || '';
         const rawBody = req.rawBody || JSON.stringify(req.body || {});
 
-        if (cfg.hasSecret && !verifyLineSignature(rawBody, sig)) {
+        // Fail-Closed: บังคับตั้งค่า LINE_CHANNEL_SECRET และตรวจลายเซ็นเสมอ
+        if (!cfg.hasSecret) {
+            if (!allowUnverifiedWebhooks) {
+                return res.status(503).json({ error: 'LINE webhook signature verification is not configured (missing LINE_CHANNEL_SECRET)' });
+            }
+        } else if (!verifyLineSignature(rawBody, sig)) {
             return res.status(401).json({ error: 'Invalid LINE signature' });
         }
 
@@ -69,6 +78,20 @@ router.post('/webhook', async (req, res) => {
                 message: `LINE Webhook event=${ev?.type || 'unknown'}`,
                 payload: ev
             });
+
+            if (ev?.type === 'message' && ev?.source?.userId) {
+                const msgType = ev?.message?.type || 'text';
+                const text = msgType === 'text'
+                    ? (ev.message.text || '')
+                    : (msgType === 'sticker' ? '[ส่งสติกเกอร์]' : `[ส่ง${msgType}]`);
+                await receiveInboundMessage({
+                    channel: 'LINE',
+                    externalUserId: String(ev.source.userId),
+                    messageType: msgType === 'image' ? 'image' : 'text',
+                    content: text,
+                    externalMessageId: ev?.message?.id ? String(ev.message.id) : null
+                });
+            }
         }
 
         res.json({ ok: true, received: events.length });

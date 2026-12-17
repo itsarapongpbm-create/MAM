@@ -1,0 +1,99 @@
+/**
+ * Contacts Pages (Customers & Vendors) Fixed Viewport Layout
+ * Locks outer page, header, KPIs, filter bar, and pagination;
+ * allows vertical/horizontal scrolling inside the contacts table container only.
+ */
+
+@media (min-width: 769px) {
+    body.contacts-page {
+        height: 100vh;
+        min-height: 100vh;
+        overflow: hidden;
+    }
+
+    body.contacts-page .app-layout {
+        height: calc(100vh - 64px) !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
+
+    body.contacts-page .dashboard-content {
+        height: 100% !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+        padding: 16px 24px 16px !important;
+    }
+
+    body.contacts-page .page-header {
+        flex-shrink: 0;
+        margin-bottom: 14px;
+    }
+
+    body.contacts-page .kpi-grid {
+        flex-shrink: 0;
+        margin-bottom: 14px !important;
+    }
+
+    body.contacts-page .content-panel {
+        flex: 1 1 0%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        padding: 16px 22px 0 !important;
+    }
+
+    body.contacts-page .doc-filter-bar {
+        flex-shrink: 0;
+        margin-bottom: 12px;
+    }
+
+    body.contacts-page #contactsTableWrapper {
+        flex: 1 1 0%;
+        min-height: 0 !important;
+        padding-bottom: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: auto !important;
+        overscroll-behavior: contain;
+        border-top: 1px solid #e2e8f0;
+        scrollbar-width: thin;
+        scrollbar-color: #cbd5e1 transparent;
+    }
+
+    body.contacts-page #contactsTableWrapper::-webkit-scrollbar {
+        width: 7px;
+        height: 7px;
+    }
+
+    body.contacts-page #contactsTableWrapper::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    body.contacts-page #contactsTableWrapper::-webkit-scrollbar-thumb {
+        background-color: #cbd5e1;
+        border-radius: 9999px;
+    }
+
+    body.contacts-page #contactsTableWrapper::-webkit-scrollbar-thumb:hover {
+        background-color: #94a3b8;
+    }
+
+    body.contacts-page #contactsTableWrapper .data-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #f8fafc;
+        box-shadow: inset 0 -1px 0 #e2e8f0;
+    }
+
+    body.contacts-page #contactsPaginationFooter {
+        flex-shrink: 0;
+        margin: 0 -22px;
+        padding: 12px 22px;
+        border-top: 1px solid #e2e8f0;
+        background: #ffffff;
+        border-bottom-left-radius: 12px;
+        border-bottom-right-radius: 12px;
+    }
+}

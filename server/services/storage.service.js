@@ -1,6 +1,8 @@
 /**
- * MinIO / S3 Object Storage Service
- * จัดการการอัปโหลดไฟล์, สร้าง Presigned URL สำหรับ Direct Upload, และลบไฟล์บน MinIO/S3
+ * MinIO / S3 Object Storage Service (Hardened)
+ * - Bucket Allowlist + Public vs Private Bucket Separation
+ * - Strict Key Sanitization & Path Traversal Prevention
+ * - File Type / MIME Validation
  */
 
 const {
@@ -29,7 +31,38 @@ const s3Endpoint = process.env.S3_ENDPOINT || (
 );
 const rootUser = process.env.MINIO_ROOT_USER || 'minioadmin';
 const rootPassword = process.env.MINIO_ROOT_PASSWORD || 'minioadmin123';
-const defaultBucket = process.env.MINIO_BUCKET_PRODUCTS || 'giftory-products';
+
+const BUCKET_PRODUCTS = process.env.MINIO_BUCKET_PRODUCTS || 'giftory-products';
+const BUCKET_DOCUMENTS = process.env.MINIO_BUCKET_DOCUMENTS || 'giftory-documents';
+const BUCKET_SLIPS = process.env.MINIO_BUCKET_SLIPS || 'giftory-slips';
+const defaultBucket = BUCKET_PRODUCTS;
+
+// แยก Public Bucket (รูปสินค้าแสดงหน้าร้าน) กับ Private Bucket (เอกสารบัญชี, สลิปโอนเงิน)
+const PUBLIC_BUCKETS = new Set([BUCKET_PRODUCTS]);
+const PRIVATE_BUCKETS = new Set([BUCKET_DOCUMENTS, BUCKET_SLIPS]);
+const ALLOWED_BUCKETS = new Set([...PUBLIC_BUCKETS, ...PRIVATE_BUCKETS]);
+
+const FALLBACK_BASE_DIR = path.resolve(__dirname, '..', '..', 'public', 'assets', 'uploads');
+
+const ALLOWED_EXTENSIONS = new Set([
+    '.jpg', '.jpeg', '.png', '.webp', '.gif',
+    '.pdf', '.csv', '.xls', '.xlsx', '.doc', '.docx', '.txt'
+]);
+
+const ALLOWED_MIME_TYPES = new Set([
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'application/pdf',
+    'text/csv',
+    'text/plain',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+]);
 
 const s3 = new S3Client({
     endpoint: s3Endpoint,
@@ -43,11 +76,90 @@ const s3 = new S3Client({
 
 const ensuredBuckets = new Set();
 
+function isAllowedBucket(bucket) {
+    return typeof bucket === 'string' && ALLOWED_BUCKETS.has(bucket.trim());
+}
+
+function isPublicBucket(bucket) {
+    return typeof bucket === 'string' && PUBLIC_BUCKETS.has(bucket.trim());
+}
+
+function sanitizePrefix(prefix = 'uploads') {
+    const cleaned = String(prefix || 'uploads')
+        .replace(/\\/g, '/')
+        .split('/')
+        .map(seg => seg.trim().replace(/[^a-zA-Z0-9_-]/g, ''))
+        .filter(seg => seg && seg !== '.' && seg !== '..')
+        .join('/');
+    return cleaned || 'uploads';
+}
+
+function sanitizeObjectKey(key) {
+    if (typeof key !== 'string' || !key.trim()) return null;
+    if (key.includes('\0') || key.includes('\\') || /^[a-zA-Z]:/.test(key)) return null;
+
+    const normalized = key.replace(/^\/+/, '');
+    const segments = normalized.split('/');
+    for (const seg of segments) {
+        if (!seg || seg === '.' || seg === '..' || seg.includes('..')) {
+            return null;
+        }
+    }
+    return segments.join('/');
+}
+
+function resolveSafeFallbackPath(bucket, key) {
+    if (!isAllowedBucket(bucket)) {
+        const err = new Error('ไม่อนุญาตให้เข้าถึง Bucket นี้');
+        err.statusCode = 400;
+        throw err;
+    }
+    const safeKey = sanitizeObjectKey(key);
+    if (!safeKey) {
+        const err = new Error('ชื่อไฟล์หรือเส้นทาง (Key) ไม่ถูกต้อง');
+        err.statusCode = 400;
+        throw err;
+    }
+
+    const bucketDir = path.resolve(FALLBACK_BASE_DIR, bucket);
+    const resolved = path.resolve(bucketDir, safeKey);
+    if (resolved !== bucketDir && !resolved.startsWith(bucketDir + path.sep)) {
+        const err = new Error('ตรวจพบเส้นทางไฟล์ไม่ปลอดภัย (Path Traversal Blocked)');
+        err.statusCode = 400;
+        throw err;
+    }
+
+    return { safeKey, resolved };
+}
+
+function validateUploadFile({ filename, mimetype }) {
+    const ext = path.extname(String(filename || '')).toLowerCase();
+    const mime = String(mimetype || '').toLowerCase().split(';')[0].trim();
+
+    if (!ext || !ALLOWED_EXTENSIONS.has(ext)) {
+        const err = new Error(`ไม่อนุญาตให้อัปโหลดไฟล์นามสกุล "${ext || 'ไม่ระบุ'}" (อนุญาตเฉพาะรูปภาพ jpg/png/webp/gif, PDF, CSV, Excel, Word)`);
+        err.statusCode = 400;
+        throw err;
+    }
+    if (mime && mime !== 'application/octet-stream' && !ALLOWED_MIME_TYPES.has(mime)) {
+        const err = new Error(`ชนิดไฟล์ (${mime}) ไม่ได้รับอนุญาตให้อัปโหลด`);
+        err.statusCode = 400;
+        throw err;
+    }
+    return { ext, mime: mime || 'application/octet-stream' };
+}
+
 /**
- * ตรวจสอบและสร้าง Bucket พร้อมตั้งค่า Public Read Policy อัตโนมัติหากยังไม่มี
+ * ตรวจสอบและสร้าง Bucket (ตั้งค่า Public Read เฉพาะ Public Bucket เท่านั้น — Private Bucket ห้ามตั้ง Public)
  */
 async function ensureBucket(bucket = defaultBucket) {
-    if (!bucket || ensuredBuckets.has(bucket)) return;
+    if (!isAllowedBucket(bucket)) {
+        const err = new Error(`Bucket "${bucket}" ไม่ได้รับอนุญาตในระบบ`);
+        err.statusCode = 400;
+        throw err;
+    }
+    if (ensuredBuckets.has(bucket)) return;
+
     try {
         await s3.send(new HeadBucketCommand({ Bucket: bucket }));
         ensuredBuckets.add(bucket);
@@ -56,23 +168,27 @@ async function ensureBucket(bucket = defaultBucket) {
         const code = err?.name || err?.Code;
         if (statusCode === 404 || code === 'NotFound' || code === 'NoSuchBucket') {
             await s3.send(new CreateBucketCommand({ Bucket: bucket }));
-            const policy = {
-                Version: '2012-10-17',
-                Statement: [
-                    {
-                        Effect: 'Allow',
-                        Principal: { AWS: ['*'] },
-                        Action: ['s3:GetObject'],
-                        Resource: [`arn:aws:s3:::${bucket}/*`]
-                    }
-                ]
-            };
-            try {
-                await s3.send(new PutBucketPolicyCommand({
-                    Bucket: bucket,
-                    Policy: JSON.stringify(policy)
-                }));
-            } catch (_) {}
+
+            // ตั้งค่า Public Read Policy เฉพาะ Bucket สินค้าสาธารณะเท่านั้น (ห้ามเปิด public ให้เอกสาร/สลิป!)
+            if (isPublicBucket(bucket)) {
+                const policy = {
+                    Version: '2012-10-17',
+                    Statement: [
+                        {
+                            Effect: 'Allow',
+                            Principal: { AWS: ['*'] },
+                            Action: ['s3:GetObject'],
+                            Resource: [`arn:aws:s3:::${bucket}/*`]
+                        }
+                    ]
+                };
+                try {
+                    await s3.send(new PutBucketPolicyCommand({
+                        Bucket: bucket,
+                        Policy: JSON.stringify(policy)
+                    }));
+                } catch (_) {}
+            }
             ensuredBuckets.add(bucket);
         } else {
             throw err;
@@ -81,19 +197,27 @@ async function ensureBucket(bucket = defaultBucket) {
 }
 
 /**
- * สุ่มชื่อไฟล์ใหม่เพื่อป้องกันชื่อซ้ำ
+ * สุ่มชื่อไฟล์ใหม่เพื่อป้องกันชื่อซ้ำและป้องกันอักขระอันตราย
  */
 function generateUniqueKey(originalFilename, prefix = 'uploads') {
     const ext = path.extname(originalFilename || '').toLowerCase();
+    const safeExt = ALLOWED_EXTENSIONS.has(ext) ? ext : '';
+    const safePrefix = sanitizePrefix(prefix);
     const timestamp = Date.now();
     const randomHex = crypto.randomBytes(6).toString('hex');
-    return `${prefix}/${timestamp}-${randomHex}${ext}`;
+    return `${safePrefix}/${timestamp}-${randomHex}${safeExt}`;
 }
 
 /**
  * อัปโหลดไฟล์แบบ Buffer ตรงเข้าสู่ MinIO (พร้อม Local Fallback กรณี MinIO ปิดอยู่)
  */
 async function uploadFile({ buffer, filename, mimetype, bucket = defaultBucket, prefix = 'uploads' }) {
+    if (!isAllowedBucket(bucket)) {
+        const err = new Error(`Bucket "${bucket}" ไม่ได้รับอนุญาต`);
+        err.statusCode = 400;
+        throw err;
+    }
+    const { mime } = validateUploadFile({ filename, mimetype });
     const key = generateUniqueKey(filename, prefix);
     const publicUrl = `/api/storage/${bucket}/${key}`;
 
@@ -103,13 +227,14 @@ async function uploadFile({ buffer, filename, mimetype, bucket = defaultBucket, 
             Bucket: bucket,
             Key: key,
             Body: buffer,
-            ContentType: mimetype || 'application/octet-stream'
+            ContentType: mime
         }));
     } catch (s3Err) {
-        // Fallback บันทึกลงดิสก์ในกรณีที่ไม่ได้เปิด Docker MinIO
-        const fallbackPath = path.join(__dirname, '..', '..', 'public', 'assets', 'uploads', bucket, key);
-        fs.mkdirSync(path.dirname(fallbackPath), { recursive: true });
-        fs.writeFileSync(fallbackPath, buffer);
+        if (s3Err.statusCode === 400) throw s3Err;
+        // Fallback บันทึกลงดิสก์แบบปลอดภัย (ผ่าน path containment check)
+        const { resolved } = resolveSafeFallbackPath(bucket, key);
+        fs.mkdirSync(path.dirname(resolved), { recursive: true });
+        fs.writeFileSync(resolved, buffer);
     }
 
     return {
@@ -124,10 +249,12 @@ async function uploadFile({ buffer, filename, mimetype, bucket = defaultBucket, 
  * ดึงไฟล์จาก MinIO (หรือ Local Fallback) เพื่อส่งผ่าน Proxy Route /api/storage/:bucket/*
  */
 async function getStorageObject({ bucket = defaultBucket, key }) {
+    const { safeKey, resolved } = resolveSafeFallbackPath(bucket, key);
+
     try {
         const response = await s3.send(new GetObjectCommand({
             Bucket: bucket,
-            Key: key
+            Key: safeKey
         }));
         return {
             stream: response.Body,
@@ -135,21 +262,21 @@ async function getStorageObject({ bucket = defaultBucket, key }) {
             contentLength: response.ContentLength
         };
     } catch (s3Err) {
-        const fallbackPath = path.join(__dirname, '..', '..', 'public', 'assets', 'uploads', bucket, key);
-        if (fs.existsSync(fallbackPath)) {
-            const stat = fs.statSync(fallbackPath);
-            const ext = path.extname(fallbackPath).toLowerCase();
+        if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+            const stat = fs.statSync(resolved);
+            const ext = path.extname(resolved).toLowerCase();
             const mimeMap = {
                 '.png': 'image/png',
                 '.jpg': 'image/jpeg',
                 '.jpeg': 'image/jpeg',
                 '.gif': 'image/gif',
                 '.webp': 'image/webp',
-                '.svg': 'image/svg+xml',
-                '.pdf': 'application/pdf'
+                '.pdf': 'application/pdf',
+                '.csv': 'text/csv; charset=utf-8',
+                '.txt': 'text/plain; charset=utf-8'
             };
             return {
-                stream: fs.createReadStream(fallbackPath),
+                stream: fs.createReadStream(resolved),
                 contentType: mimeMap[ext] || 'application/octet-stream',
                 contentLength: stat.size
             };
@@ -159,9 +286,15 @@ async function getStorageObject({ bucket = defaultBucket, key }) {
 }
 
 /**
- * สร้าง Presigned URL เพื่อให้ Frontend อัปโหลดไฟล์ตรงเข้า MinIO โดยไม่ต้องผ่าน RAM ของ Backend
+ * สร้าง Presigned URL เพื่อให้ Frontend อัปโหลดไฟล์ตรงเข้า MinIO
  */
 async function generatePresignedUploadUrl({ filename, mimetype, bucket = defaultBucket, prefix = 'uploads', expiresIn = 300 }) {
+    if (!isAllowedBucket(bucket)) {
+        const err = new Error(`Bucket "${bucket}" ไม่ได้รับอนุญาต`);
+        err.statusCode = 400;
+        throw err;
+    }
+    const { mime } = validateUploadFile({ filename, mimetype });
     const key = generateUniqueKey(filename, prefix);
     try {
         await ensureBucket(bucket);
@@ -170,7 +303,7 @@ async function generatePresignedUploadUrl({ filename, mimetype, bucket = default
     const command = new PutObjectCommand({
         Bucket: bucket,
         Key: key,
-        ContentType: mimetype || 'application/octet-stream'
+        ContentType: mime
     });
 
     const uploadUrl = await getSignedUrl(s3, command, { expiresIn });
@@ -186,23 +319,24 @@ async function generatePresignedUploadUrl({ filename, mimetype, bucket = default
 }
 
 /**
- * ลบไฟล์ออกจาก MinIO
+ * ลบไฟล์ออกจาก MinIO (หรือ Local Fallback แบบปลอดภัย)
  */
 async function deleteFile({ key, bucket = defaultBucket }) {
+    const { safeKey, resolved } = resolveSafeFallbackPath(bucket, key);
+
     try {
         await s3.send(new DeleteObjectCommand({
             Bucket: bucket,
-            Key: key
+            Key: safeKey
         }));
     } catch (err) {
-        const fallbackPath = path.join(__dirname, '..', '..', 'public', 'assets', 'uploads', bucket, key);
-        if (fs.existsSync(fallbackPath)) {
-            fs.unlinkSync(fallbackPath);
+        if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+            fs.unlinkSync(resolved);
         } else {
             throw err;
         }
     }
-    return { success: true, key, bucket };
+    return { success: true, key: safeKey, bucket };
 }
 
 /**
@@ -210,15 +344,28 @@ async function deleteFile({ key, bucket = defaultBucket }) {
  */
 async function checkStorageHealth() {
     try {
-        await ensureBucket(defaultBucket);
+        await s3.send(new HeadBucketCommand({ Bucket: defaultBucket }));
         return { status: 'OK', endpoint: s3Endpoint, bucket: defaultBucket };
     } catch (err) {
+        ensuredBuckets.delete(defaultBucket);
         return { status: 'ERROR', error: err.message };
     }
 }
 
 module.exports = {
     s3,
+    BUCKET_PRODUCTS,
+    BUCKET_DOCUMENTS,
+    BUCKET_SLIPS,
+    ALLOWED_BUCKETS,
+    PUBLIC_BUCKETS,
+    PRIVATE_BUCKETS,
+    isAllowedBucket,
+    isPublicBucket,
+    sanitizePrefix,
+    sanitizeObjectKey,
+    resolveSafeFallbackPath,
+    validateUploadFile,
     ensureBucket,
     uploadFile,
     getStorageObject,

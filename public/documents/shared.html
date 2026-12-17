@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เอกสารออนไลน์ | MAM DESIGN AND SERVICE</title>
+    <link rel="icon" href="../assets/images/mam-logo.png" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Prompt', 'Inter', sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 24px 16px; }
+        .shell { max-width: 860px; margin: 0 auto; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+        .btn { height: 38px; padding: 0 16px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+        .btn-primary { background: #7D0A0A; border-color: #7D0A0A; color: #fff; }
+        .btn-success { background: #059669; border-color: #059669; color: #fff; }
+        .paper { background: #fff; border-radius: 14px; padding: 36px 40px; border: 1px solid #e2e8f0; box-shadow: 0 8px 30px rgba(15,23,42,0.06); }
+        .doc-head { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; border-bottom: 2px solid #7D0A0A; padding-bottom: 18px; margin-bottom: 22px; }
+        .company-name { font-size: 18px; font-weight: 700; color: #0f172a; }
+        .muted { font-size: 12.5px; color: #64748b; line-height: 1.6; }
+        .doc-badge { font-size: 20px; font-weight: 700; color: #7D0A0A; text-align: right; }
+        .meta-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; margin-bottom: 24px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 22px; font-size: 13px; }
+        th, td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+        th { background: #f8fafc; font-weight: 600; color: #475569; }
+        th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+        .totals { margin-left: auto; max-width: 340px; }
+        .totals-row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 13.5px; }
+        .totals-row.grand { border-top: 2px solid #7D0A0A; margin-top: 6px; padding-top: 10px; font-size: 16px; font-weight: 700; color: #7D0A0A; }
+        .approve-box { margin-top: 20px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 18px 20px; }
+        .approve-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+        .input { height: 38px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; font-size: 13.5px; flex: 1; min-width: 200px; }
+        .error-box { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 28px; border-radius: 12px; text-align: center; }
+        @media print { body { background: #fff; padding: 0; } .no-print { display: none !important; } .paper { box-shadow: none; border: none; padding: 0; } }
+    </style>
+</head>
+<body>
+    <div class="shell">
+        <div class="topbar no-print" id="sharedTopbar" style="display: none;">
+            <strong id="topDocTitle">เอกสารออนไลน์</strong>
+            <div style="display: flex; gap: 8px;">
+                <button type="button" class="btn btn-primary" onclick="window.print()">พิมพ์ / บันทึก PDF</button>
+            </div>
+        </div>
+        <div id="sharedContainer">
+            <div class="paper" style="text-align: center; color: #64748b;">กำลังโหลดเอกสาร...</div>
+        </div>
+    </div>
+    <script src="../assets/js/shared-document.js?v=1"></script>
+</body>
+</html>

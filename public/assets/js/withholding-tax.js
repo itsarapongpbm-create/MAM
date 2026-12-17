@@ -214,10 +214,11 @@ function renderTable() {
         const isCancelled = cert.status === 'CANCELLED';
         const isDraft = cert.status === 'DRAFT';
 
-        let badge = `<span class="wht-badge-53">ภ.ง.ด.53</span>`;
-        if (cert.form_type === 'ภ.ง.ด.3') badge = `<span class="wht-badge-3">ภ.ง.ด.3</span>`;
-        if (cert.form_type === 'ภ.ง.ด.1') badge = `<span class="wht-badge-1">ภ.ง.ด.1</span>`;
-        if (cert.form_type === 'ภ.ง.ด.2') badge = `<span class="wht-badge-1">ภ.ง.ด.2</span>`;
+        const ft = cert.form_type || 'ภ.ง.ด.53';
+        let badgeClass = 'wht-badge-53';
+        if (ft.startsWith('ภ.ง.ด.3')) badgeClass = 'wht-badge-3';
+        else if (ft.startsWith('ภ.ง.ด.1') || ft.startsWith('ภ.ง.ด.2')) badgeClass = 'wht-badge-1';
+        const badge = `<span class="${badgeClass}">${escapeHtml(ft)}</span>`;
 
         const rowStyle = isCancelled ? 'style="background-color: #fafbfc; opacity: 0.75;"' : (isDraft ? 'style="background-color: #fafbfd;"' : '');
         const docStyle = isCancelled ? 'text-decoration: line-through; color: #64748b;' : 'color: #7D0A0A;';
@@ -286,6 +287,13 @@ function renderTable() {
                             </svg>
                             <span>พิมพ์</span>
                         </button>
+                        <a href="withholding-tax-new.html?copy=${cert.id}" class="btn-action-small" title="สร้างซ้ำจากฉบับนี้">
+                            <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none">
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                            </svg>
+                            <span>สร้างซ้ำ</span>
+                        </a>
                         ${cancelActionBtn}
                     </div>
                 </td>
@@ -295,7 +303,7 @@ function renderTable() {
 }
 
 window.printCertificate = function(id) {
-    window.location.href = `withholding-tax-new.html?id=${id}&autoPrint=true`;
+    window.location.href = `withholding-tax-new.html?id=${id}&preview=true`;
 };
 
 window.cancelCertificate = async function(id, docNumber) {
@@ -333,17 +341,9 @@ window.cancelCertificate = async function(id, docNumber) {
         }
 
         await initWithholdingTax();
-        if (typeof window.showToast === 'function') {
-            window.showToast('ยกเลิกเรียบร้อย', `ยกเลิกหนังสือรับรอง ${docNumber} เรียบร้อยแล้ว`, 'success');
-        } else {
-            notify('success', 'ยกเลิกเรียบร้อย', `ยกเลิกหนังสือรับรอง ${docNumber} เรียบร้อยแล้ว`);
-        }
+        notify('success', 'ยกเลิกเรียบร้อย', `ยกเลิกหนังสือรับรอง ${docNumber} เรียบร้อยแล้ว`);
     } catch (err) {
-        if (typeof window.showToast === 'function') {
-            window.showToast('เกิดข้อผิดพลาดในการยกเลิก', err.message, 'error');
-        } else {
-            alert('เกิดข้อผิดพลาดในการยกเลิก: ' + err.message);
-        }
+        notify('error', 'เกิดข้อผิดพลาดในการยกเลิก', err.message);
     }
 };
 

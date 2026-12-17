@@ -60,37 +60,103 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
-    async function loadCashSales() {
+    let currentPage = 1;
+    let pageLimit = 25;
+    let paginationMeta = { page: 1, limit: 25, total: 0, totalPages: 1 };
+    let activeAbort = null;
+    let searchTimer = null;
+
+    function renderPaginationBar() {
+        const opts = {
+            containerId: 'cashSalesPaginationBar',
+            afterElement: tableBody ? (tableBody.closest('.table-container') || tableBody.closest('table')) : null,
+            page: paginationMeta.page,
+            limit: paginationMeta.limit,
+            total: paginationMeta.total,
+            totalPages: paginationMeta.totalPages,
+            onPageChange: (p) => { currentPage = p; loadCashSales({ skipStats: true }); },
+            onLimitChange: (l) => { pageLimit = l; currentPage = 1; loadCashSales({ skipStats: true }); }
+        };
+        if (window.MamPagination) window.MamPagination.render(opts);
+        else { window.__mamPendingPaginations = window.__mamPendingPaginations || []; window.__mamPendingPaginations.push(opts); }
+    }
+
+    async function fetchKpis() {
         try {
-            const res = await fetch('/api/documents?type=CASH_SALE');
+            const res = await fetch('/api/documents/stats?type=CASH_SALE');
             if (res.ok) {
-                const data = await res.json();
-                if (Array.isArray(data)) {
-                    allCashSales = data.map(d => formatCashSale(d));
-                    updateKpis();
-                    renderCashSales();
-                    return;
+                const stats = await res.json();
+                updateKpis(stats);
+                return;
+            }
+        } catch (e) {}
+        updateKpis();
+    }
+
+    async function loadCashSales(options = {}) {
+        if (activeAbort) activeAbort.abort();
+        activeAbort = new AbortController();
+        const signal = activeAbort.signal;
+
+        const searchTerm = (searchInput?.value || '').trim();
+        const params = new URLSearchParams({
+            type: 'CASH_SALE',
+            page: String(currentPage),
+            limit: String(pageLimit),
+            envelope: 'true'
+        });
+        if (currentFilter && currentFilter !== 'ALL') params.set('status', currentFilter);
+        if (searchTerm) params.set('search', searchTerm);
+
+        try {
+            const jobs = [fetch(`/api/documents?${params.toString()}`, { signal })];
+            if (!options.skipStats) jobs.push(fetchKpis());
+            const [res] = await Promise.all(jobs);
+            if (res.ok) {
+                const payload = await res.json();
+                const rows = Array.isArray(payload) ? payload : (payload.data || []);
+                const pg = payload.pagination || { page: currentPage, limit: pageLimit, total: rows.length, totalPages: 1 };
+                if (pg.total > 0 && currentPage > pg.totalPages) {
+                    currentPage = pg.totalPages;
+                    return loadCashSales({ skipStats: true });
                 }
+                allCashSales = rows.map(d => formatCashSale(d));
+                paginationMeta = pg;
+                renderCashSales();
+                renderPaginationBar();
+                return;
             }
         } catch (e) {
+            if (e && e.name === 'AbortError') return;
             console.log('Using local fallback cash sales.');
         }
         allCashSales = [];
-        updateKpis();
+        paginationMeta = { page: 1, limit: pageLimit, total: 0, totalPages: 1 };
         renderCashSales();
+        renderPaginationBar();
     }
+    window.loadCashSales = loadCashSales;
 
-    function updateKpis() {
-        const total = allCashSales.length;
-        const totalAmount = allCashSales.reduce((acc, d) => acc + (d.status !== 'CANCELLED' ? (d.grand_total || 0) : 0), 0);
-        
-        const paidItems = allCashSales.filter(d => d.status === 'PAID');
-        const paidCount = paidItems.length;
-        const paidAmount = paidItems.reduce((acc, d) => acc + (d.grand_total || 0), 0);
-        
-        const vatTotal = allCashSales.reduce((acc, d) => acc + (d.status !== 'CANCELLED' ? (d.vat_amount || 0) : 0), 0);
-        const draftCount = allCashSales.filter(d => d.status === 'DRAFT').length;
-        const cancelledCount = allCashSales.filter(d => d.status === 'CANCELLED').length;
+    function updateKpis(stats) {
+        let total, totalAmount, paidCount, paidAmount, vatTotal, draftCount, cancelledCount;
+        if (stats && stats.counts && stats.amounts) {
+            total = stats.counts.all;
+            totalAmount = stats.amounts.active;
+            paidCount = stats.counts.paid;
+            paidAmount = stats.amounts.paid;
+            vatTotal = stats.amounts.vat_total || 0;
+            draftCount = stats.counts.draft;
+            cancelledCount = stats.counts.cancelled;
+        } else {
+            total = allCashSales.length;
+            totalAmount = allCashSales.reduce((acc, d) => acc + (d.status !== 'CANCELLED' ? (d.grand_total || 0) : 0), 0);
+            const paidItems = allCashSales.filter(d => d.status === 'PAID');
+            paidCount = paidItems.length;
+            paidAmount = paidItems.reduce((acc, d) => acc + (d.grand_total || 0), 0);
+            vatTotal = allCashSales.reduce((acc, d) => acc + (d.status !== 'CANCELLED' ? (d.vat_amount || 0) : 0), 0);
+            draftCount = allCashSales.filter(d => d.status === 'DRAFT').length;
+            cancelledCount = allCashSales.filter(d => d.status === 'CANCELLED').length;
+        }
 
         if (kpiTotalCount) kpiTotalCount.textContent = `${total} รายการ`;
         if (kpiTotalSum) kpiTotalSum.textContent = `รวมมูลค่า ฿ ${totalAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`;
@@ -116,19 +182,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderCashSales() {
         if (!tableBody) return;
-        const searchTerm = (searchInput?.value || '').trim().toLowerCase();
-
-        let filtered = allCashSales;
-        if (currentFilter !== 'ALL') {
-            filtered = filtered.filter(cs => cs.status === currentFilter);
-        }
-
-        if (searchTerm) {
-            filtered = filtered.filter(cs =>
-                (cs.doc_number && cs.doc_number.toLowerCase().includes(searchTerm)) ||
-                (cs.customer_name && cs.customer_name.toLowerCase().includes(searchTerm))
-            );
-        }
+        const filtered = allCashSales;
 
         if (filtered.length === 0) {
             tableBody.innerHTML = `
@@ -287,6 +341,14 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                                     <span>สร้างซ้ำ</span>
                                 </a>
+                                <a href="credit-note-new.html?ref=${encodeURIComponent(docNum)}" class="action-menu-item" style="color:#b91c1c;">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+                                    <span>ออกใบลดหนี้ (CN)</span>
+                                </a>
+                                <button type="button" class="action-menu-item" onclick="if(window.openDocHistoryDrawer) window.openDocHistoryDrawer('${cs.id}', 'document')">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                                    <span>ประวัติเอกสาร</span>
+                                </button>
                                 <div class="action-menu-divider"></div>
                                 <button type="button" class="action-menu-item text-danger" onclick="deleteDocument('${cs.id}', '${escapeHtml(docNum)}', '${cs.status}', '${escapeHtml(cs.customer_name || 'ลูกค้าทั่วไป')}', '${cs.grand_total || 0}')">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -349,13 +411,18 @@ document.addEventListener('DOMContentLoaded', () => {
             tabButtons.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             currentFilter = btn.getAttribute('data-filter') || 'ALL';
-            renderCashSales();
+            currentPage = 1;
+            loadCashSales({ skipStats: true });
         });
     });
 
     if (searchInput) {
         searchInput.addEventListener('input', () => {
-            renderCashSales();
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                currentPage = 1;
+                loadCashSales({ skipStats: true });
+            }, 300);
         });
     }
 
@@ -432,17 +499,14 @@ window.toggleRelatedPopover = function(btn, event) {
     }
 };
 
-window.shareDocument = function(docNum, id) {
-    const shareUrl = `${window.location.origin}/documents/print.html?id=${id}`;
-    if (navigator.clipboard) {
-        navigator.clipboard.writeText(shareUrl).then(() => {
-            showToast('คัดลอกลิงก์สำเร็จ', `คัดลอกลิงก์สำหรับแชร์บิลขายสด ${docNum} เรียบร้อยแล้ว`, 'success');
-        }).catch(() => {
-            prompt(`ลิงก์สำหรับแชร์บิลขายสด ${docNum}:`, shareUrl);
-        });
-    } else {
-        prompt(`ลิงก์สำหรับแชร์บิลขายสด ${docNum}:`, shareUrl);
+window.shareDocument = async function(docNum, id) {
+    if (typeof window.openDocShareModal === 'function') {
+        return window.openDocShareModal(id, docNum);
     }
+    const res = await fetch(`/api/documents/${encodeURIComponent(id)}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expires_days: 30 }) });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || 'ไม่สามารถสร้างลิงก์แชร์ได้');
+    prompt(`ลิงก์สำหรับแชร์บิลขายสด ${docNum}:`, data.share_url);
 };
 
 window.deleteDocument = async function(id, docNum, status, customerName = 'ลูกค้าทั่วไป', grandTotal = 0) {

@@ -311,7 +311,27 @@
         });
     }
 
-    // 4. Global Smart Toggle for Dropdown Menus (Prevents any dropdown clipping)
+    // 4. Global Smart Toggle for Dropdown Menus (Fixed viewport positioning — never clipped by .table-responsive!)
+    function closeAllSmartDropdowns() {
+        document.querySelectorAll('.status-dropdown-menu, .action-menu-dropdown, .related-docs-popover').forEach(m => {
+            m.classList.remove('active', 'dropup', 'smart-fixed-dropdown');
+            m.style.display = 'none';
+            m.style.position = '';
+            m.style.top = '';
+            m.style.left = '';
+            m.style.right = '';
+            m.style.bottom = '';
+            m.style.maxHeight = '';
+        });
+    }
+
+    window.addEventListener('resize', closeAllSmartDropdowns);
+    window.addEventListener('scroll', (e) => {
+        // Keep open when user scrolls inside the dropdown itself
+        if (e.target && e.target.closest && e.target.closest('.status-dropdown-menu, .action-menu-dropdown')) return;
+        if (document.querySelector('.smart-fixed-dropdown.active')) closeAllSmartDropdowns();
+    }, true);
+
     window.toggleSmartDropdown = function(btn, event, menuSelector, containerSelector) {
         if (event) {
             event.stopPropagation();
@@ -324,27 +344,49 @@
 
         const isCurrentlyActive = menu.classList.contains('active') || menu.style.display === 'block';
 
-        // Close all other dropdowns
-        document.querySelectorAll('.status-dropdown-menu, .action-menu-dropdown, .related-docs-popover').forEach(m => {
-            m.classList.remove('active');
-            m.style.display = 'none';
-        });
+        closeAllSmartDropdowns();
 
         if (!isCurrentlyActive) {
-            // Smart flip: Check actual distance from button to bottom of screen
-            const rect = btn.getBoundingClientRect();
-            const spaceBelow = window.innerHeight - rect.bottom;
-            if (spaceBelow < 340) {
-                menu.classList.add('dropup');
-            } else {
-                menu.classList.remove('dropup');
+            const anchorRect = container.getBoundingClientRect();
+            const margin = 10;
+            const gap = 5;
+
+            // Measure natural dimensions offscreen-safe using fixed positioning
+            menu.classList.remove('dropup');
+            menu.classList.add('active', 'smart-fixed-dropdown');
+            menu.style.visibility = 'hidden';
+            menu.style.display = 'block';
+            menu.style.position = 'fixed';
+            menu.style.top = '0px';
+            menu.style.left = '0px';
+            menu.style.right = 'auto';
+            menu.style.bottom = 'auto';
+            menu.style.maxHeight = 'none';
+
+            const menuWidth = Math.max(menu.offsetWidth || 240, 200);
+            const naturalHeight = menu.scrollHeight || 300;
+            const spaceBelow = Math.max(0, window.innerHeight - anchorRect.bottom - margin - gap);
+            const spaceAbove = Math.max(0, anchorRect.top - margin - gap);
+
+            const openUp = spaceBelow < naturalHeight && spaceAbove > spaceBelow;
+            const availHeight = Math.max(160, Math.min(460, openUp ? spaceAbove : spaceBelow));
+            const finalHeight = Math.min(naturalHeight, availHeight);
+
+            const top = openUp
+                ? Math.max(margin, anchorRect.top - gap - finalHeight)
+                : Math.min(window.innerHeight - margin - finalHeight, anchorRect.bottom + gap);
+
+            let left = anchorRect.right - menuWidth;
+            if (left < margin) left = margin;
+            if (left + menuWidth > window.innerWidth - margin) {
+                left = Math.max(margin, window.innerWidth - margin - menuWidth);
             }
 
-            menu.classList.add('active');
-            menu.style.display = 'block';
-        } else {
-            menu.classList.remove('active');
-            menu.style.display = 'none';
+            menu.style.top = `${Math.round(top)}px`;
+            menu.style.left = `${Math.round(left)}px`;
+            menu.style.maxHeight = `${Math.round(availHeight)}px`;
+            menu.style.overflowY = naturalHeight > availHeight ? 'auto' : 'visible';
+            menu.style.visibility = 'visible';
         }
     };
 })();

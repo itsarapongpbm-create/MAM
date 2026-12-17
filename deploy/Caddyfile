@@ -10,11 +10,24 @@ giftoryth.com {
     redir https://www.giftoryth.com{uri} permanent
 }
 
+crm.giftoryth.com {
+    encode gzip zstd
+    reverse_proxy mam-api:3000
+}
+
 api.giftoryth.com {
     encode gzip zstd
     reverse_proxy mam-api:3000
 }
 
+# เปิดให้ดึงผ่าน MinIO เฉพาะ Bucket สาธารณะเท่านั้น (บล็อก giftory-slips และ giftory-documents เด็ดขาด)
 images.giftoryth.com {
-    reverse_proxy minio:9000
+    @publicBuckets path /giftoryth-public/* /giftory-products/*
+    handle @publicBuckets {
+        header X-Content-Type-Options "nosniff"
+        reverse_proxy minio:9000
+    }
+    handle {
+        respond "Forbidden" 403
+    }
 }

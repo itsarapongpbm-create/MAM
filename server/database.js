@@ -6,6 +6,7 @@
 
 const db = require('./config/db');
 const { createTables } = require('./models/schema');
+const { createPayrollTables } = require('./models/payroll-schema');
 const { migrateDocumentsTable, runColumnMigrations } = require('./models/migrations');
 const { syncDocumentSequences, getNextDocNumber, peekNextDocNumber } = require('./models/sequences');
 const { recordStatusLog } = require('./services/audit.service');
@@ -216,13 +217,222 @@ async function initDatabase() {
                     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
                 );
                 CREATE INDEX IF NOT EXISTS idx_sku_map_mam_sku ON channel_sku_mappings(mam_sku);
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS credit_days INTEGER DEFAULT 0;
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS project_name VARCHAR(255);
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS paid_amount NUMERIC(14, 2) DEFAULT 0;
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS paid_date VARCHAR(20);
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS payment_ref VARCHAR(150);
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS tax_invoice_no VARCHAR(100);
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS tax_invoice_date VARCHAR(20);
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS tax_invoice_form VARCHAR(20) DEFAULT 'ภ.พ.30';
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS tax_invoice_url TEXT;
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS wht_cert_id INTEGER;
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
+                ALTER TABLE expense_items ADD COLUMN IF NOT EXISTS quantity NUMERIC(14, 2) DEFAULT 1;
+                ALTER TABLE expense_items ADD COLUMN IF NOT EXISTS unit VARCHAR(50) DEFAULT 'รายการ';
+                ALTER TABLE expense_items ADD COLUMN IF NOT EXISTS unit_price NUMERIC(14, 2) DEFAULT 0;
+                ALTER TABLE withholding_taxes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
+                ALTER TABLE withholding_taxes ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+                ALTER TABLE withholding_taxes ADD COLUMN IF NOT EXISTS cancel_reason TEXT;
+                ALTER TABLE withholding_taxes ADD COLUMN IF NOT EXISTS items_json TEXT;
+                ALTER TABLE documents DROP CONSTRAINT IF EXISTS documents_doc_type_check;
+                ALTER TABLE documents DROP CONSTRAINT IF EXISTS documents_status_check;
+                ALTER TABLE document_payments DROP CONSTRAINT IF EXISTS document_payments_method_check;
+                ALTER TABLE expenses DROP CONSTRAINT IF EXISTS expenses_payment_status_check;
+                ALTER TABLE withholding_taxes DROP CONSTRAINT IF EXISTS withholding_taxes_form_type_check;
+                ALTER TABLE documents ADD COLUMN IF NOT EXISTS reason_code VARCHAR(80);
+                ALTER TABLE documents ADD COLUMN IF NOT EXISTS reason_text TEXT;
+                ALTER TABLE documents ADD COLUMN IF NOT EXISTS original_doc_total NUMERIC(14, 2) DEFAULT 0;
+                ALTER TABLE documents ADD COLUMN IF NOT EXISTS adjustment_type VARCHAR(80);
+                ALTER TABLE documents ADD COLUMN IF NOT EXISTS adjustment_amount NUMERIC(14, 2) DEFAULT 0;
+                ALTER TABLE documents ADD COLUMN IF NOT EXISTS currency VARCHAR(10) DEFAULT 'THB';
+                ALTER TABLE documents ADD COLUMN IF NOT EXISTS warehouse_name VARCHAR(120) DEFAULT 'คลังสินค้า';
+                ALTER TABLE documents ADD COLUMN IF NOT EXISTS show_signature SMALLINT DEFAULT 1;
+                ALTER TABLE documents ADD COLUMN IF NOT EXISTS per_line_settings_json TEXT;
+                ALTER TABLE documents ADD COLUMN IF NOT EXISTS attachments_json TEXT;
+                ALTER TABLE document_payments ADD COLUMN IF NOT EXISTS bank_account_id INTEGER;
+                ALTER TABLE document_payments ADD COLUMN IF NOT EXISTS bank_tx_id INTEGER;
+                ALTER TABLE document_payments ADD COLUMN IF NOT EXISTS fee_amount NUMERIC(14, 2) DEFAULT 0;
+                ALTER TABLE document_payments ADD COLUMN IF NOT EXISTS wht_rate NUMERIC(6, 2) DEFAULT 0;
+                ALTER TABLE document_payments ADD COLUMN IF NOT EXISTS adjustment_type VARCHAR(80);
+                ALTER TABLE document_payments ADD COLUMN IF NOT EXISTS adjustment_amount NUMERIC(14, 2) DEFAULT 0;
+                ALTER TABLE document_payments ADD COLUMN IF NOT EXISTS under_over_amount NUMERIC(14, 2) DEFAULT 0;
+                ALTER TABLE document_payments ADD COLUMN IF NOT EXISTS under_over_reason TEXT;
+                ALTER TABLE document_payments ADD COLUMN IF NOT EXISTS channels_json TEXT;
+                ALTER TABLE document_payments ADD COLUMN IF NOT EXISTS attachments_json TEXT;
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS balance_due NUMERIC(14, 2) DEFAULT 0;
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS currency VARCHAR(10) DEFAULT 'THB';
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS discount_type VARCHAR(20) DEFAULT 'percent';
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS discount_value NUMERIC(14, 2) DEFAULT 0;
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(14, 2) DEFAULT 0;
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS internal_notes TEXT;
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS attachments_json TEXT;
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS per_line_settings_json TEXT;
+                ALTER TABLE expenses ADD COLUMN IF NOT EXISTS ref_po_number VARCHAR(100);
+                ALTER TABLE withholding_taxes ADD COLUMN IF NOT EXISTS meta_json TEXT;
+                ALTER TABLE companies ADD COLUMN IF NOT EXISTS branding_json TEXT;
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token_hash TEXT;
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token_expires_at TIMESTAMPTZ;
+                CREATE TABLE IF NOT EXISTS expense_payments (
+                    id SERIAL PRIMARY KEY,
+                    expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+                    payment_voucher_id INTEGER,
+                    paid_date VARCHAR(20) NOT NULL,
+                    method VARCHAR(40) NOT NULL DEFAULT 'TRANSFER',
+                    bank_account_id INTEGER,
+                    bank_tx_id INTEGER,
+                    bank_name VARCHAR(150),
+                    ref_no VARCHAR(150),
+                    amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+                    fee_amount NUMERIC(14, 2) DEFAULT 0,
+                    wht_rate NUMERIC(6, 2) DEFAULT 0,
+                    wht_amount NUMERIC(14, 2) DEFAULT 0,
+                    under_over_amount NUMERIC(14, 2) DEFAULT 0,
+                    under_over_reason TEXT,
+                    channels_json TEXT,
+                    slip_url TEXT,
+                    attachments_json TEXT,
+                    notes TEXT,
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS expense_status_logs (
+                    id SERIAL PRIMARY KEY,
+                    expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+                    action VARCHAR(60) NOT NULL,
+                    from_status VARCHAR(40),
+                    to_status VARCHAR(40),
+                    user_id INTEGER,
+                    reason TEXT,
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS payment_vouchers (
+                    id SERIAL PRIMARY KEY,
+                    company_id INTEGER NOT NULL DEFAULT 1 REFERENCES companies(id) ON DELETE RESTRICT,
+                    doc_number VARCHAR(50) UNIQUE NOT NULL,
+                    issue_date VARCHAR(20) NOT NULL,
+                    pay_before_date VARCHAR(20),
+                    vendor_name VARCHAR(255) NOT NULL,
+                    vendor_tax_id VARCHAR(30),
+                    vendor_branch VARCHAR(100) DEFAULT 'สำนักงานใหญ่',
+                    vendor_address TEXT,
+                    total_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+                    wht_amount NUMERIC(14, 2) DEFAULT 0,
+                    net_pay_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+                    paid_amount NUMERIC(14, 2) DEFAULT 0,
+                    status VARCHAR(30) DEFAULT 'WAITING',
+                    payment_method VARCHAR(60),
+                    bank_account_id INTEGER,
+                    paid_date VARCHAR(20),
+                    payment_ref VARCHAR(150),
+                    channels_json TEXT,
+                    slip_url TEXT,
+                    remarks TEXT,
+                    updated_at TIMESTAMPTZ,
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS payment_voucher_items (
+                    id SERIAL PRIMARY KEY,
+                    voucher_id INTEGER NOT NULL REFERENCES payment_vouchers(id) ON DELETE CASCADE,
+                    expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+                    expense_doc_number VARCHAR(60),
+                    pay_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+                    wht_amount NUMERIC(14, 2) DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS accounting_periods (
+                    id SERIAL PRIMARY KEY,
+                    company_id INTEGER NOT NULL DEFAULT 1 REFERENCES companies(id) ON DELETE RESTRICT,
+                    period VARCHAR(7) NOT NULL,
+                    status VARCHAR(20) NOT NULL DEFAULT 'OPEN',
+                    locked_by INTEGER,
+                    locked_by_name VARCHAR(150),
+                    locked_at TIMESTAMPTZ,
+                    unlocked_by INTEGER,
+                    unlocked_by_name VARCHAR(150),
+                    unlocked_at TIMESTAMPTZ,
+                    notes TEXT,
+                    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(company_id, period)
+                );
+                CREATE TABLE IF NOT EXISTS system_audit_logs (
+                    id SERIAL PRIMARY KEY,
+                    company_id INTEGER NOT NULL DEFAULT 1,
+                    user_id INTEGER,
+                    user_name VARCHAR(150),
+                    user_role VARCHAR(30),
+                    action VARCHAR(80) NOT NULL,
+                    entity_type VARCHAR(60) NOT NULL,
+                    entity_id VARCHAR(60),
+                    entity_ref VARCHAR(120),
+                    summary TEXT,
+                    details_json TEXT,
+                    ip_address VARCHAR(80),
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_system_audit_created ON system_audit_logs(created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_system_audit_entity ON system_audit_logs(entity_type, action);
+                CREATE TABLE IF NOT EXISTS document_share_links (
+                    id SERIAL PRIMARY KEY,
+                    document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+                    token_hash VARCHAR(128) UNIQUE NOT NULL,
+                    expires_at TIMESTAMPTZ NOT NULL,
+                    revoked_at TIMESTAMPTZ,
+                    created_by INTEGER,
+                    created_by_name VARCHAR(150),
+                    view_count INTEGER NOT NULL DEFAULT 0,
+                    last_viewed_at TIMESTAMPTZ,
+                    customer_approved_at TIMESTAMPTZ,
+                    customer_approver_name VARCHAR(200),
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS email_queue (
+                    id SERIAL PRIMARY KEY,
+                    company_id INTEGER NOT NULL DEFAULT 1,
+                    campaign_name VARCHAR(255),
+                    to_email VARCHAR(255) NOT NULL,
+                    recipient_company VARCHAR(255),
+                    recipient_contact VARCHAR(255),
+                    subject TEXT NOT NULL,
+                    html_body TEXT NOT NULL,
+                    attachments_json TEXT,
+                    status VARCHAR(40) NOT NULL DEFAULT 'PENDING',
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    max_attempts INTEGER NOT NULL DEFAULT 3,
+                    next_attempt_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+                    last_error TEXT,
+                    provider VARCHAR(40),
+                    created_by VARCHAR(150),
+                    sent_at TIMESTAMPTZ,
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS email_unsubscribes (
+                    id SERIAL PRIMARY KEY,
+                    email VARCHAR(255) UNIQUE NOT NULL,
+                    reason TEXT,
+                    unsubscribed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_docs_issue_date ON documents(issue_date);
+                CREATE INDEX IF NOT EXISTS idx_docs_due_date ON documents(due_date);
+                CREATE INDEX IF NOT EXISTS idx_docs_customer_name ON documents(customer_name);
+                CREATE INDEX IF NOT EXISTS idx_exp_tx_date ON expenses(transaction_date);
+                CREATE INDEX IF NOT EXISTS idx_exp_due_date ON expenses(due_date);
+                CREATE INDEX IF NOT EXISTS idx_exp_status ON expenses(payment_status);
+                CREATE INDEX IF NOT EXISTS idx_wht_pay_date ON withholding_taxes(payment_date);
+                CREATE INDEX IF NOT EXISTS idx_doc_share_doc ON document_share_links(document_id);
+                CREATE INDEX IF NOT EXISTS idx_email_queue_status ON email_queue(status, next_attempt_at);
             `);
 
+            await createPayrollTables(db);
             await syncDocumentSequences(db);
             return;
         } catch (err) {
+            if (db.isStrictPostgres && db.isStrictPostgres()) {
+                console.error(`[CRITICAL] Cannot connect to PostgreSQL in production (${err.code || err.message}). SQLite fallback is disabled to prevent split-brain data loss.`);
+                throw err;
+            }
             console.warn(`[NOTICE] PostgreSQL on Docker is starting or paused (${err.code || err.message}).`);
-            console.log(`[INFO] Auto-switched to SQLite fallback mode so the system stays 100% online.`);
+            console.log(`[INFO] Auto-switched to SQLite fallback mode (Development Mode).`);
             db.switchToSqlite();
         }
     }

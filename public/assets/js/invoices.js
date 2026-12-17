@@ -25,29 +25,83 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let allInvoices = [];
     let currentFilter = 'ALL';
+    let currentPage = 1;
+    let pageLimit = 25;
+    let paginationMeta = { page: 1, limit: 25, total: 0, totalPages: 1 };
+    let activeAbort = null;
+    let searchTimer = null;
 
-    const fallbackInvoices = [];
+    function renderPaginationBar() {
+        const opts = {
+            containerId: 'invoicesPaginationBar',
+            afterElement: tableBody ? (tableBody.closest('.table-container') || tableBody.closest('table')) : null,
+            page: paginationMeta.page,
+            limit: paginationMeta.limit,
+            total: paginationMeta.total,
+            totalPages: paginationMeta.totalPages,
+            onPageChange: (p) => { currentPage = p; loadInvoices({ skipStats: true }); },
+            onLimitChange: (l) => { pageLimit = l; currentPage = 1; loadInvoices({ skipStats: true }); }
+        };
+        if (window.MamPagination) window.MamPagination.render(opts);
+        else { window.__mamPendingPaginations = window.__mamPendingPaginations || []; window.__mamPendingPaginations.push(opts); }
+    }
 
-    async function loadInvoices() {
+    async function fetchKpiAndTabs() {
         try {
-            const res = await fetch('/api/documents?type=TAX_INVOICE');
+            const res = await fetch('/api/documents/stats?type=TAX_INVOICE');
             if (res.ok) {
-                const data = await res.json();
-                if (Array.isArray(data)) {
-                    allInvoices = data.map(d => formatInvoice(d));
-                    updateKpiAndTabs();
-                    renderInvoices();
-                    return;
+                const stats = await res.json();
+                updateKpiAndTabs(stats);
+                return;
+            }
+        } catch (e) {}
+        updateKpiAndTabs();
+    }
+
+    async function loadInvoices(options = {}) {
+        if (activeAbort) activeAbort.abort();
+        activeAbort = new AbortController();
+        const signal = activeAbort.signal;
+
+        const searchTerm = (searchInput?.value || '').trim();
+        const params = new URLSearchParams({
+            type: 'TAX_INVOICE',
+            page: String(currentPage),
+            limit: String(pageLimit),
+            envelope: 'true'
+        });
+        if (currentFilter && currentFilter !== 'ALL') params.set('status', currentFilter);
+        if (searchTerm) params.set('search', searchTerm);
+
+        try {
+            const jobs = [fetch(`/api/documents?${params.toString()}`, { signal })];
+            if (!options.skipStats) jobs.push(fetchKpiAndTabs());
+            const [res] = await Promise.all(jobs);
+            if (res.ok) {
+                const payload = await res.json();
+                const rows = Array.isArray(payload) ? payload : (payload.data || []);
+                const pg = payload.pagination || { page: currentPage, limit: pageLimit, total: rows.length, totalPages: 1 };
+                if (pg.total > 0 && currentPage > pg.totalPages) {
+                    currentPage = pg.totalPages;
+                    return loadInvoices({ skipStats: true });
                 }
+                allInvoices = rows.map(d => formatInvoice(d));
+                paginationMeta = pg;
+                renderInvoices();
+                renderPaginationBar();
+                return;
             }
         } catch (e) {
+            if (e && e.name === 'AbortError') return;
             console.log('Using local fallback invoices.');
         }
 
         allInvoices = [];
-        updateKpiAndTabs();
+        paginationMeta = { page: 1, limit: pageLimit, total: 0, totalPages: 1 };
         renderInvoices();
+        renderPaginationBar();
     }
+    window.loadInvoices = loadInvoices;
 
     function formatInvoice(d) {
         let statusKey = d.status || 'WAITING';
@@ -91,27 +145,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderInvoices() {
         if (!tableBody) return;
-        const searchTerm = (searchInput?.value || '').trim().toLowerCase();
-
-        let filtered = allInvoices;
-        if (currentFilter !== 'ALL') {
-            const isPastDue = inv => !['DRAFT', 'PAID', 'CANCELLED'].includes(inv.status) && (inv.status === 'OVERDUE' || (inv.due_date && inv.due_date !== '-' && new Date(inv.due_date) < new Date(new Date().setHours(0, 0, 0, 0))));
-            if (currentFilter === 'WAITING') {
-                filtered = filtered.filter(inv => !['DRAFT', 'PAID', 'CANCELLED'].includes(inv.status));
-            } else if (currentFilter === 'OVERDUE') {
-                filtered = filtered.filter(isPastDue);
-            } else {
-                filtered = filtered.filter(inv => inv.status === currentFilter);
-            }
-        }
-
-        if (searchTerm) {
-            filtered = filtered.filter(inv =>
-                (inv.doc_number && inv.doc_number.toLowerCase().includes(searchTerm)) ||
-                (inv.customer_name && inv.customer_name.toLowerCase().includes(searchTerm)) ||
-                (inv.ref_doc_number && inv.ref_doc_number.toLowerCase().includes(searchTerm))
-            );
-        }
+        const filtered = allInvoices;
 
         if (filtered.length === 0) {
             tableBody.innerHTML = `
@@ -156,14 +190,20 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (inv.related_documents && inv.related_documents.length > 0) {
                 inv.related_documents.forEach(rd => {
-                    const isRec = rd.doc_type === 'RECEIPT' || (rd.doc_number && rd.doc_number.startsWith('RE'));
-                    const badge = isRec ? 'badge-re' : 'badge-inv';
-                    const targetId = encodeURIComponent(rd.id || rd.doc_number);
-                    const url = isRec ? `cash-invoice-new.html?id=${targetId}` : `invoice-new.html?id=${targetId}`;
+                    const num = rd.doc_number || '';
+                    const dt = rd.doc_type || '';
+                    let badge = 'badge-inv', label = 'INV', page = 'invoice-new.html';
+                    if (dt === 'RECEIPT' || num.startsWith('RE')) { badge = 'badge-re'; label = 'RE'; page = 'cash-invoice-new.html'; }
+                    else if (dt === 'CREDIT_NOTE' || num.startsWith('CN')) { badge = 'badge-qt'; label = 'CN'; page = 'credit-note-new.html'; }
+                    else if (dt === 'DEBIT_NOTE' || num.startsWith('DN')) { badge = 'badge-bn'; label = 'DN'; page = 'debit-note-new.html'; }
+                    else if (dt === 'BILLING_NOTE' || num.startsWith('BN')) { badge = 'badge-bn'; label = 'BN'; page = 'billing-note-new.html'; }
+                    else if (dt === 'QUOTATION' || num.startsWith('QT')) { badge = 'badge-qt'; label = 'QT'; page = 'quotation-new.html'; }
+                    else if (dt === 'CASH_SALE' || num.startsWith('CS')) { badge = 'badge-re'; label = 'CS'; page = 'cash-sale-new.html'; }
+                    const targetId = encodeURIComponent(rd.id || num);
                     popoverItems += `
                         <div class="popover-item">
-                            <span class="popover-badge ${badge}">${isRec ? 'RE' : 'INV'}</span>
-                            <a href="${url}" class="popover-link">${escapeHtml(rd.doc_number)}</a>
+                            <span class="popover-badge ${badge}">${label}</span>
+                            <a href="${page}?id=${targetId}" class="popover-link">${escapeHtml(num)}</a>
                         </div>
                     `;
                 });
@@ -237,10 +277,18 @@ document.addEventListener('DOMContentLoaded', () => {
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
                         <span>บันทึกรับชำระเงิน</span>
                     </button>
+                    <button type="button" class="status-menu-item btn-pay-modal" data-id="${inv.id}" data-partial="true" style="color: #0284c7;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+                        <span>แบ่งรับชำระเงิน (Partial)</span>
+                    </button>
                     <a href="cash-invoice-new.html?ref=${encodeURIComponent(inv.doc_number)}" class="status-menu-item">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path></svg>
                         <span>สร้างใบเสร็จรับเงิน</span>
                     </a>
+                    <div class="status-menu-divider"></div>
+                    <div class="status-menu-header">ปรับปรุงมูลค่า (CN / DN)</div>
+                    <a href="credit-note-new.html?ref=${encodeURIComponent(inv.doc_number)}" class="status-menu-item" style="color:#b91c1c;">สร้างใบลดหนี้ (CN)</a>
+                    <a href="debit-note-new.html?ref=${encodeURIComponent(inv.doc_number)}" class="status-menu-item" style="color:#c2410c;">สร้างใบเพิ่มหนี้ (DN)</a>
                     <div class="status-menu-divider"></div>
                     <button type="button" class="status-menu-item text-danger btn-inv-action" data-action="cancel" data-id="${inv.id}" data-num="${docNum}" data-customer="${escapeHtml(inv.customer_name)}" data-total="${inv.grand_total || 0}">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -266,19 +314,27 @@ document.addEventListener('DOMContentLoaded', () => {
                     </button>
                 `;
             } else {
-                // WAITING
+                // WAITING or PARTIAL_PAID
                 statusBtnClass = 'split-waiting';
-                statusBtnText = 'รอชำระ';
+                statusBtnText = isPartial ? 'แบ่งจ่าย' : 'รอชำระ';
                 statusMenuItems = `
                     <div class="status-menu-header">ดำเนินการรับชำระ</div>
                     <button type="button" class="status-menu-item btn-pay-modal" data-id="${inv.id}" style="color: #059669; font-weight: 600;">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
                         <span>บันทึกรับชำระเงิน</span>
                     </button>
+                    <button type="button" class="status-menu-item btn-pay-modal" data-id="${inv.id}" data-partial="true" style="color: #0284c7;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+                        <span>แบ่งรับชำระเงิน (Partial)</span>
+                    </button>
                     <a href="cash-invoice-new.html?ref=${encodeURIComponent(inv.doc_number)}" class="status-menu-item">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path></svg>
                         <span>สร้างใบเสร็จรับเงิน</span>
                     </a>
+                    <div class="status-menu-divider"></div>
+                    <div class="status-menu-header">ปรับปรุงมูลค่า (CN / DN)</div>
+                    <a href="credit-note-new.html?ref=${encodeURIComponent(inv.doc_number)}" class="status-menu-item" style="color:#b91c1c;">สร้างใบลดหนี้ (CN)</a>
+                    <a href="debit-note-new.html?ref=${encodeURIComponent(inv.doc_number)}" class="status-menu-item" style="color:#c2410c;">สร้างใบเพิ่มหนี้ (DN)</a>
                     <div class="status-menu-divider"></div>
                     <button type="button" class="status-menu-item text-danger btn-inv-action" data-action="cancel" data-id="${inv.id}" data-num="${docNum}" data-customer="${escapeHtml(inv.customer_name)}" data-total="${inv.grand_total || 0}">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -351,6 +407,10 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                                     <span>สร้างซ้ำ</span>
                                 </a>
+                                <button type="button" class="action-menu-item" onclick="if(window.openDocHistoryDrawer) window.openDocHistoryDrawer('${inv.id}', 'document')">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                                    <span>ประวัติเอกสาร</span>
+                                </button>
                                 <div class="action-menu-divider"></div>
                                 <button type="button" class="action-menu-item text-danger" onclick="deleteDocument('${inv.id}', '${escapeHtml(docNum)}', '${inv.status}', '${escapeHtml(inv.customer_name)}', '${inv.grand_total || 0}')">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -368,11 +428,11 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const docId = btn.getAttribute('data-id');
+                const isPartial = btn.getAttribute('data-partial') === 'true';
                 const inv = allInvoices.find(item => String(item.id) === String(docId));
                 if (!inv) return;
-                // Close any open status menu
                 document.querySelectorAll('.status-dropdown-menu, .action-menu-dropdown').forEach(m => m.style.display = 'none');
-                openPaymentModal(inv);
+                openPaymentModal(inv, isPartial);
             });
         });
 
@@ -464,7 +524,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const cancelPayBtn = document.getElementById('cancelPayBtn');
     const paymentForm = document.getElementById('paymentForm');
 
-    function openPaymentModal(inv) {
+    function openPaymentModal(inv, isPartial = false) {
+        if (typeof window.openFlowPaymentModal === 'function') {
+            const bal = Math.max(0, Number(inv.balance_due) > 0 ? Number(inv.balance_due) : Number(inv.grand_total || 0));
+            window.openFlowPaymentModal({
+                mode: 'sales',
+                id: inv.id,
+                docType: 'TAX_INVOICE',
+                docNumber: inv.doc_number || `#${inv.id}`,
+                partyName: inv.customer_name,
+                subtotal: inv.subtotal,
+                grandTotal: inv.grand_total,
+                balanceDue: bal,
+                whtRate: inv.wht_rate,
+                whtAmount: inv.wht_amount,
+                partialDefault: isPartial,
+                title: isPartial ? 'แบ่งรับชำระเงิน (Partial Payment)' : 'บันทึกการรับชำระเงิน (ใบกำกับภาษี)',
+                onSuccess: () => loadInvoices()
+            });
+            return;
+        }
         if (!paymentModal) return;
         document.getElementById('payDocId').value = inv.id;
         document.getElementById('payDocNumber').textContent = inv.doc_number;
@@ -528,7 +607,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function updateKpiAndTabs() {
+    function updateKpiAndTabs(stats) {
+        let allTotalCount = 0;
         let totalCount = 0;
         let totalAmount = 0;
         let draftCount = 0;
@@ -540,36 +620,51 @@ document.addEventListener('DOMContentLoaded', () => {
         let overdueAmount = 0;
         let cancelledCount = 0;
 
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
+        if (stats && stats.counts && stats.amounts) {
+            allTotalCount = stats.counts.all;
+            cancelledCount = stats.counts.cancelled;
+            totalCount = Math.max(0, allTotalCount - cancelledCount);
+            totalAmount = stats.amounts.active;
+            draftCount = stats.counts.draft;
+            waitingCount = stats.counts.waiting;
+            waitingAmount = stats.amounts.outstanding;
+            paidCount = stats.counts.paid;
+            paidAmount = stats.amounts.paid;
+            overdueCount = stats.counts.overdue;
+            overdueAmount = stats.amounts.overdue;
+        } else {
+            allTotalCount = allInvoices.length;
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
 
-        allInvoices.forEach(inv => {
-            const grandTotal = Number(inv.grand_total) || 0;
-            const balance = Math.max(0, inv.balance_due !== undefined && inv.balance_due !== null ? Number(inv.balance_due) : (grandTotal - (Number(inv.paid_amount) || 0)));
+            allInvoices.forEach(inv => {
+                const grandTotal = Number(inv.grand_total) || 0;
+                const balance = Math.max(0, inv.balance_due !== undefined && inv.balance_due !== null ? Number(inv.balance_due) : (grandTotal - (Number(inv.paid_amount) || 0)));
 
-            if (inv.status === 'CANCELLED') {
-                cancelledCount++;
-                return;
-            }
+                if (inv.status === 'CANCELLED') {
+                    cancelledCount++;
+                    return;
+                }
 
-            totalCount++;
-            totalAmount += grandTotal;
+                totalCount++;
+                totalAmount += grandTotal;
 
-            if (inv.status === 'DRAFT') {
-                draftCount++;
-            } else if (inv.status === 'PAID') {
-                paidCount++;
-                paidAmount += grandTotal;
-            } else if (inv.status === 'OVERDUE' || (inv.due_date && inv.due_date !== '-' && new Date(inv.due_date) < today)) {
-                overdueCount++;
-                overdueAmount += balance;
-                waitingCount++;
-                waitingAmount += balance;
-            } else {
-                waitingCount++;
-                waitingAmount += balance;
-            }
-        });
+                if (inv.status === 'DRAFT') {
+                    draftCount++;
+                } else if (inv.status === 'PAID') {
+                    paidCount++;
+                    paidAmount += grandTotal;
+                } else if (inv.status === 'OVERDUE' || (inv.due_date && inv.due_date !== '-' && new Date(inv.due_date) < today)) {
+                    overdueCount++;
+                    overdueAmount += balance;
+                    waitingCount++;
+                    waitingAmount += balance;
+                } else {
+                    waitingCount++;
+                    waitingAmount += balance;
+                }
+            });
+        }
 
         const elTotalCount = document.getElementById('kpiTotalCount');
         const elTotalAmt = document.getElementById('kpiTotalAmount');
@@ -592,7 +687,7 @@ document.addEventListener('DOMContentLoaded', () => {
         tabButtons.forEach(btn => {
             const filter = btn.getAttribute('data-filter') || '';
             if (filter === 'ALL' || btn.textContent.includes('ทั้งหมด')) {
-                btn.textContent = `ทั้งหมด (${allInvoices.length})`;
+                btn.textContent = `ทั้งหมด (${allTotalCount})`;
             } else if (filter === 'DRAFT' || btn.textContent.includes('ฉบับร่าง')) {
                 btn.textContent = `ฉบับร่าง (${draftCount})`;
             } else if (filter === 'WAITING' || btn.textContent.includes('รอรับชำระ') || btn.textContent.includes('ยังไม่ชำระ') || btn.textContent.includes('รอชำระ')) {
@@ -627,13 +722,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     currentFilter = 'ALL';
                 }
             }
-            renderInvoices();
+            currentPage = 1;
+            loadInvoices({ skipStats: true });
         });
     });
 
     if (searchInput) {
         searchInput.addEventListener('input', () => {
-            renderInvoices();
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                currentPage = 1;
+                loadInvoices({ skipStats: true });
+            }, 300);
         });
     }
 
@@ -710,17 +810,14 @@ window.toggleRelatedPopover = function(btn, event) {
     }
 };
 
-window.shareDocument = function(docNum, id) {
-    const shareUrl = `${window.location.origin}/documents/print.html?id=${id}`;
-    if (navigator.clipboard) {
-        navigator.clipboard.writeText(shareUrl).then(() => {
-            showToast('คัดลอกลิงก์สำเร็จ', `คัดลอกลิงก์สำหรับแชร์ใบกำกับภาษี ${docNum} เรียบร้อยแล้ว`, 'success');
-        }).catch(() => {
-            prompt(`ลิงก์สำหรับแชร์ใบกำกับภาษี ${docNum}:`, shareUrl);
-        });
-    } else {
-        prompt(`ลิงก์สำหรับแชร์ใบกำกับภาษี ${docNum}:`, shareUrl);
+window.shareDocument = async function(docNum, id) {
+    if (typeof window.openDocShareModal === 'function') {
+        return window.openDocShareModal(id, docNum);
     }
+    const res = await fetch(`/api/documents/${encodeURIComponent(id)}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expires_days: 30 }) });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || 'ไม่สามารถสร้างลิงก์แชร์ได้');
+    prompt(`ลิงก์สำหรับแชร์ใบกำกับภาษี ${docNum}:`, data.share_url);
 };
 
 window.deleteDocument = async function(id, docNum, status, customerName = '-', grandTotal = 0) {

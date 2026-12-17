@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เงินเดือน / ค่าจ้าง (Payrolls) | MAM DESIGN AND SERVICE</title>
+    <link rel="icon" href="../assets/images/mam-logo.png" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/auth.css">
+    <link rel="stylesheet" href="../assets/css/dashboard.css">
+    <link rel="stylesheet" href="../assets/css/theme.css">
+    <link rel="stylesheet" href="../assets/css/payrolls.css">
+</head>
+<body class="dashboard-body">
+    <header class="top-navbar"></header>
+
+    <div class="app-layout">
+        <aside class="sidebar-nav" id="sidebarNav">
+            <nav class="sidebar-menu">
+                <div class="menu-section-title">เมนูหลัก</div>
+                <a href="../dashboard/index.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <rect x="3" y="3" width="7" height="9"></rect>
+                        <rect x="14" y="3" width="7" height="5"></rect>
+                        <rect x="14" y="12" width="7" height="9"></rect>
+                        <rect x="3" y="16" width="7" height="5"></rect>
+                    </svg>
+                    <span>ภาพรวมธุรกิจ</span>
+                </a>
+
+                <!-- Dropdown: เอกสารการขาย -->
+                <div class="menu-dropdown-group" id="salesDropdownGroup">
+                    <button type="button" class="menu-dropdown-toggle" id="salesDropdownToggle">
+                        <div class="menu-toggle-content">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                                <polyline points="10 9 9 9 8 9"></polyline>
+                            </svg>
+                            <span>เอกสารการขาย</span>
+                        </div>
+                        <svg class="dropdown-chevron" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="menu-dropdown-list">
+                        <a href="../documents/quotations.html" class="submenu-item"><span>• ใบเสนอราคา</span></a>
+                        <a href="../documents/billing-notes.html" class="submenu-item"><span>• ใบวางบิล</span></a>
+                        <a href="../documents/invoices.html" class="submenu-item"><span>• ใบกำกับภาษี</span></a>
+                        <a href="../documents/receipts.html" class="submenu-item"><span>• ใบเสร็จรับเงิน</span></a>
+                        <a href="../documents/cash-sales.html" class="submenu-item"><span>• ขายสด / บิลเงินสด</span></a>
+                    </div>
+                </div>
+
+                <!-- Dropdown: จัดซื้อ (Purchases) -->
+                <div class="menu-dropdown-group" id="purchaseDropdownGroup">
+                    <button type="button" class="menu-dropdown-toggle" id="purchaseDropdownToggle">
+                        <div class="menu-toggle-content">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                                <circle cx="9" cy="21" r="1"></circle>
+                                <circle cx="20" cy="21" r="1"></circle>
+                                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                            </svg>
+                            <span>จัดซื้อ (Purchases)</span>
+                        </div>
+                        <svg class="dropdown-chevron" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="menu-dropdown-list">
+                        <a href="../documents/purchase-orders.html" class="submenu-item"><span>• ใบสั่งซื้อ (PO)</span></a>
+                        <a href="../expenses/expenses.html" class="submenu-item"><span>• ค่าใช้จ่าย (Expenses)</span></a>
+                    </div>
+                </div>
+
+                <a href="../withholding-tax/withholding-tax.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                    </svg>
+                    <span>ภาษีหัก ณ ที่จ่าย (50 ทวิ)</span>
+                </a>
+
+                <!-- Dropdown: สต็อกสินค้าและกระเช้า -->
+                <div class="menu-dropdown-group" id="inventoryDropdownGroup">
+                    <button type="button" class="menu-dropdown-toggle" id="inventoryDropdownToggle">
+                        <div class="menu-toggle-content">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                            </svg>
+                            <span>สต็อกสินค้า (Inventory)</span>
+                        </div>
+                        <svg class="dropdown-chevron" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="menu-dropdown-list">
+                        <a href="../inventory/inventory.html" class="submenu-item"><span>• ขนม / โบว์ / ตะกร้า</span></a>
+                        <a href="../inventory/gift-sets.html" class="submenu-item"><span>• Gift Set ตามกระเช้า</span></a>
+                        <a href="../inventory/gift-set-builder.html" class="submenu-item"><span>• จัด Gift Set ใหม่</span></a>
+                        <a href="../inventory/gift-set-orders.html" class="submenu-item"><span>• ใบออเดอร์ &amp; รวมซื้อของ</span></a>
+                    </div>
+                </div>
+
+                <!-- Dropdown: สมุดรายชื่อ (Contacts) -->
+                <div class="menu-dropdown-group" id="contactsDropdownGroup">
+                    <button type="button" class="menu-dropdown-toggle" id="contactsDropdownToggle">
+                        <div class="menu-toggle-content">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="9" cy="7" r="4"></circle>
+                                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            </svg>
+                            <span>ข้อมูลคู่ค้า (Contacts)</span>
+                        </div>
+                        <svg class="dropdown-chevron" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="menu-dropdown-list">
+                        <a href="../contacts/customers.html" class="submenu-item"><span>• ลูกค้า (Customers)</span></a>
+                        <a href="../contacts/vendors.html" class="submenu-item"><span>• ผู้ขาย / คู่ค้า (Vendors)</span></a>
+                    </div>
+                </div>
+
+                <div class="menu-section-title">การตั้งค่าระบบ</div>
+                <a href="../settings/users.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="9" cy="7" r="4"></circle>
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                    </svg>
+                    <span>จัดการสิทธิ์ผู้ใช้งาน</span>
+                </a>
+            </nav>
+
+            <div style="margin-top: auto; padding: 14px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; margin: 16px 12px; font-size: 12px; color: #64748b;">
+                <div style="font-weight: 600; color: #1e293b; margin-bottom: 2px; display: flex; align-items: center; gap: 6px;">
+                    <span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #059669;"></span>
+                    MAM DESIGN &amp; SERVICE CRM
+                </div>
+                <div style="font-size: 11px;">ระบบจัดการภายในองค์กร</div>
+            </div>
+        </aside>
+
+        <main class="dashboard-content">
+            <!-- ================= LIST VIEW ================= -->
+            <div id="payrollListView">
+                <div class="page-header">
+                    <div>
+                        <h1 class="page-title">รายการเงินเดือน / ค่าจ้าง (Payrolls)</h1>
+                        <p class="page-subtitle">สร้างงวดเงินเดือน บันทึกการจ่ายเงิน ออกสลิปเงินเดือน และแบบฟอร์มประกันสังคม (สปส. 1-10)</p>
+                    </div>
+                    <div class="header-controls" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                        <a href="employees.html" class="btn-secondary" style="height:38px;display:inline-flex;align-items:center;padding:0 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#1e293b;text-decoration:none;font-size:13.5px;font-weight:600;">สมุดรายชื่อพนักงาน</a>
+                        <button type="button" class="btn-secondary" onclick="openPayrollSettingsModal()" style="height:38px;padding:0 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#1e293b;font-size:13.5px;font-weight:600;cursor:pointer;">ตั้งค่าเงินเดือน / ปกส.</button>
+                        <button type="button" class="btn-primary" onclick="openCreatePayrollModal()" style="height:38px;padding:0 18px;margin:0;border-radius:8px;font-weight:600;font-size:13.5px;cursor:pointer;">+ สร้างใหม่</button>
+                    </div>
+                </div>
+
+                <div class="kpi-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom: 18px;">
+                    <div class="kpi-card">
+                        <span class="kpi-label">งวดเงินเดือนทั้งหมด</span>
+                        <div class="kpi-value" id="kpiTotalRuns" style="font-size:19px;margin:4px 0;">0 งวด</div>
+                        <span class="trend-note">รายการเงินเดือนและค่าจ้าง</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">ค่าใช้จ่ายพนักงานรวม</span>
+                        <div class="kpi-value" id="kpiTotalExpense" style="font-size:19px;margin:4px 0;color:#0284c7;">฿ 0.00</div>
+                        <span class="trend-note">รวมเงินเดือน + ปรับเพิ่ม + ปกส.นายจ้าง</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">ยอดจ่ายสุทธิรวม</span>
+                        <div class="kpi-value" id="kpiTotalNet" style="font-size:19px;margin:4px 0;color:#059669;">฿ 0.00</div>
+                        <span class="trend-note">หลังหัก ปกส. และภาษี ภ.ง.ด.1</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">รอชำระเงิน</span>
+                        <div class="kpi-value" id="kpiPendingRuns" style="font-size:19px;margin:4px 0;color:#d97706;">0 งวด</div>
+                        <span class="trend-note">งวดที่ยังชำระไม่ครบ</span>
+                    </div>
+                </div>
+
+                <div class="content-panel">
+                    <div class="doc-filter-bar">
+                        <div class="doc-tabs">
+                            <button class="doc-tab-btn active" data-filter="ALL">แสดงทั้งหมด (<span id="tabCountAll">0</span>)</button>
+                            <button class="doc-tab-btn" data-filter="MONTHLY">เงินเดือน (<span id="tabCountMonthly">0</span>)</button>
+                            <button class="doc-tab-btn" data-filter="DAILY">ค่าจ้างรายวัน (<span id="tabCountDaily">0</span>)</button>
+                        </div>
+                        <div class="doc-search-box">
+                            <input type="text" id="payrollSearchInput" placeholder="ค้นหาเลขที่งวด, ช่วงวันที่, หมายเหตุ...">
+                        </div>
+                    </div>
+
+                    <div class="table-responsive" style="min-height:260px;padding-bottom:24px;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>เลขที่งวด</th>
+                                    <th>ช่วงวันที่</th>
+                                    <th>วันที่ชำระ</th>
+                                    <th style="text-align:center;">พนักงาน</th>
+                                    <th class="text-right">ค่าใช้จ่ายพนักงานรวม</th>
+                                    <th class="text-right">ยอดจ่ายรวมสุทธิ</th>
+                                    <th>สถานะ</th>
+                                    <th style="text-align:center;">จัดการ / เอกสาร</th>
+                                </tr>
+                            </thead>
+                            <tbody id="payrollsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= EDITOR VIEW ================= -->
+            <div id="payrollEditorView" style="display:none;">
+                <div class="page-header">
+                    <div>
+                        <h1 class="page-title" id="editorPageTitle">สร้างรายการเงินเดือน</h1>
+                        <p class="page-subtitle" id="editorPeriodSubtitle">-</p>
+                    </div>
+                    <div class="header-controls" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <button type="button" class="btn-secondary" onclick="closePayrollEditor()" style="height:38px;padding:0 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;font-weight:600;">ปิดหน้าต่าง</button>
+                        <button type="button" class="payroll-action-btn primary" id="btnEditorPayslipsAll" onclick="printAllPayslips()" style="height:38px;padding:0 14px;font-weight:600;display:none;">ออกสลิปเงินเดือนทั้งหมด</button>
+                        <button type="button" class="payroll-action-btn success" id="btnEditorSsoForm" onclick="openEditorSsoForm()" style="height:38px;padding:0 14px;font-weight:600;display:none;">แบบฟอร์มประกันสังคม (สปส. 1-10)</button>
+                        <button type="button" class="payroll-action-btn" id="btnEditorBankCsv" onclick="downloadBankCsv()" style="height:38px;padding:0 14px;font-weight:600;display:none;">ไฟล์จ่ายเงินเดือน (CSV)</button>
+                        <button type="button" class="btn-secondary" onclick="savePayroll(false)" style="height:38px;padding:0 16px;border-radius:8px;border:1px solid #0284c7;background:#f0f9ff;color:#0369a1;font-weight:600;cursor:pointer;">บันทึก</button>
+                        <button type="button" class="btn-primary" onclick="savePayroll(true)" style="height:38px;padding:0 18px;margin:0;border-radius:8px;font-weight:600;cursor:pointer;">บันทึกและปิด</button>
+                    </div>
+                </div>
+
+                <!-- Summary KPIs -->
+                <div class="payroll-summary-bar">
+                    <div class="payroll-summary-box highlight">
+                        <div class="lbl">รวมจ่ายสุทธิ (Net Pay)</div>
+                        <div class="val" id="edTotalNetPay">฿ 0.00</div>
+                    </div>
+                    <div class="payroll-summary-box">
+                        <div class="lbl">รวมค่าใช้จ่ายพนักงาน</div>
+                        <div class="val" id="edTotalExpense">฿ 0.00</div>
+                    </div>
+                    <div class="payroll-summary-box">
+                        <div class="lbl">ประกันสังคม (ลูกจ้าง / นายจ้าง)</div>
+                        <div class="val" id="edTotalSso" style="font-size:16px;">฿ 0.00 / ฿ 0.00</div>
+                    </div>
+                    <div class="payroll-summary-box">
+                        <div class="lbl">ยอดค้างจ่าย (Balance Due)</div>
+                        <div class="val" id="edBalanceDue" style="color:#d97706;">฿ 0.00</div>
+                    </div>
+                </div>
+
+                <!-- Dates & SSF Settings -->
+                <div class="payroll-editor-card">
+                    <div class="payroll-form-grid">
+                        <div class="payroll-field">
+                            <label>วันที่ทำรายการ</label>
+                            <input type="date" id="edTransactionDate">
+                        </div>
+                        <div class="payroll-field">
+                            <label>ช่วงวันที่ (เริ่มงวด)</label>
+                            <input type="date" id="edPeriodStart" onchange="updatePeriodSubtitle()">
+                        </div>
+                        <div class="payroll-field">
+                            <label>ถึงวันที่ (สิ้นงวด)</label>
+                            <input type="date" id="edPeriodEnd" onchange="updatePeriodSubtitle()">
+                        </div>
+                        <div class="payroll-field">
+                            <label>วันที่ชำระ</label>
+                            <input type="date" id="edPaymentDate">
+                        </div>
+                        <div class="payroll-field">
+                            <label>ประกันสังคม (SSF)</label>
+                            <select id="edSsoRate" onchange="recalculateAllItemsSso()">
+                                <option value="0.5">คำนวณ 0.5%</option>
+                                <option value="1">คำนวณ 1%</option>
+                                <option value="2">คำนวณ 2%</option>
+                                <option value="2.5">คำนวณ 2.5%</option>
+                                <option value="3">คำนวณ 3%</option>
+                                <option value="5" selected>คำนวณ 5%</option>
+                            </select>
+                        </div>
+                        <div class="payroll-field">
+                            <label>ประเภทพนักงาน</label>
+                            <select id="edEmpType">
+                                <option value="MONTHLY">พนักงานรายเดือน</option>
+                                <option value="DAILY">พนักงานรายวัน</option>
+                            </select>
+                        </div>
+                        <div class="payroll-field">
+                            <label>ช่องทางชำระ</label>
+                            <select id="edPayMethod">
+                                <option value="TRANSFER">เงินโอน</option>
+                                <option value="CASH">เงินสด</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Employee Rows Table -->
+                <div class="payroll-editor-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+                        <h3 style="margin:0;font-size:15.5px;color:#0f172a;">รายชื่อพนักงานในงวดเงินเดือน (<span id="edEmpCount">0</span> คน)</h3>
+                        <div style="display:flex;gap:8px;align-items:center;">
+                            <select id="addEmployeeSelect" style="height:34px;border:1px solid #cbd5e1;border-radius:6px;padding:0 10px;font-size:13px;min-width:220px;">
+                                <option value="">-- เลือกพนักงานเพื่อเพิ่มเข้างวด --</option>
+                            </select>
+                            <button type="button" class="payroll-action-btn primary" onclick="addSelectedEmployeeToPayroll()" style="height:34px;">+ เพิ่มรายชื่อพนักงาน</button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive" style="min-height:140px;padding-bottom:10px;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:44px;text-align:center;">ลำดับ</th>
+                                    <th>ชื่อ นามสกุล / รหัสพนักงาน</th>
+                                    <th>ช่องทางรับชำระ</th>
+                                    <th class="text-right">เงินเดือน</th>
+                                    <th class="text-right">ปรับเพิ่ม / ปรับลด</th>
+                                    <th class="text-right">ประกันสังคม</th>
+                                    <th class="text-right">หัก ณ ที่จ่าย</th>
+                                    <th class="text-right">ยอดจ่ายสุทธิ</th>
+                                    <th style="text-align:center;">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="edItemsTableBody"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="payroll-field" style="margin-top:14px;">
+                        <label>หมายเหตุภายในบริษัท</label>
+                        <textarea id="edNotes" placeholder="ระบุโน้ตเพิ่มเติมสำหรับงวดเงินเดือนนี้..."></textarea>
+                    </div>
+                </div>
+
+                <!-- Salary Payment Section -->
+                <div class="payroll-editor-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+                        <div>
+                            <h3 style="margin:0;font-size:15.5px;color:#0f172a;">บันทึกการจ่ายเงินเดือน (Salary Payments)</h3>
+                            <div style="font-size:12.5px;color:#64748b;margin-top:2px;">บันทึกการโอนเงิน/จ่ายเงินสด และหักยอดบัญชีธนาคารบริษัทอัตโนมัติ</div>
+                        </div>
+                        <button type="button" class="btn-primary" id="btnOpenRecordPayment" onclick="openRecordPaymentModal()" style="height:36px;padding:0 16px;margin:0;border-radius:8px;font-weight:600;cursor:pointer;">+ เพิ่มการชำระเงิน</button>
+                    </div>
+
+                    <div id="edPaymentHistoryWrap"></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ================= Modal: Step A Create Payroll ================= -->
+    <div class="modal-overlay" id="createPayrollModal" style="display:none;">
+        <div class="modal-card" style="max-width:520px;width:94%;padding:0;border-radius:12px;overflow:hidden;">
+            <div class="modal-header" style="padding:16px 22px;border-bottom:1px solid #e2e8f0;margin:0;background:#fff;">
+                <h3 style="margin:0;font-size:16.5px;font-weight:700;color:#0f172a;">สร้างรายการเงินเดือน</h3>
+                <button type="button" class="modal-close" onclick="closeModal('createPayrollModal')">&times;</button>
+            </div>
+            <div style="padding:20px 22px;display:flex;flex-direction:column;gap:16px;">
+                <div>
+                    <label style="display:block;font-size:13px;font-weight:600;color:#0f172a;margin-bottom:8px;">ประเภทพนักงาน</label>
+                    <div style="display:flex;gap:20px;">
+                        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13.5px;">
+                            <input type="radio" name="newPayrollEmpType" value="MONTHLY" checked>
+                            <span>พนักงานรายเดือน</span>
+                        </label>
+                        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13.5px;">
+                            <input type="radio" name="newPayrollEmpType" value="DAILY">
+                            <span>พนักงานรายวัน</span>
+                        </label>
+                    </div>
+                </div>
+                <div>
+                    <label style="display:block;font-size:13px;font-weight:600;color:#0f172a;margin-bottom:8px;">ช่องทางการจ่ายเงินเดือน</label>
+                    <div style="display:flex;gap:20px;flex-wrap:wrap;">
+                        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13.5px;">
+                            <input type="radio" name="newPayrollMethod" value="TRANSFER" checked>
+                            <span>เงินโอน (ธนาคาร)</span>
+                        </label>
+                        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13.5px;">
+                            <input type="radio" name="newPayrollMethod" value="CASH">
+                            <span>เงินสด</span>
+                        </label>
+                    </div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                    <div class="payroll-field">
+                        <label>ช่วงวันที่ (เริ่มงวด)</label>
+                        <input type="date" id="newPeriodStart">
+                    </div>
+                    <div class="payroll-field">
+                        <label>ถึงวันที่ (สิ้นงวด)</label>
+                        <input type="date" id="newPeriodEnd">
+                    </div>
+                </div>
+                <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;font-size:12.5px;color:#475569;">
+                    ระบบจะดึงรายชื่อพนักงานที่มีสถานะใช้งาน (พนักงาน / ทดลองงาน) ตามประเภทที่เลือกเข้าสู่งวดเงินเดือนให้อัตโนมัติ
+                </div>
+            </div>
+            <div class="modal-footer" style="padding:14px 22px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;justify-content:flex-end;gap:10px;margin:0;">
+                <button type="button" class="btn-secondary" onclick="closeModal('createPayrollModal')" style="height:36px;padding:0 16px;border-radius:8px;cursor:pointer;">ยกเลิก</button>
+                <button type="button" class="btn-primary" onclick="confirmStartNewPayroll()" style="height:36px;padding:0 20px;border-radius:8px;font-weight:600;cursor:pointer;">สร้างรายการเงินเดือน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= Modal: Employee Adjustment (แก้ไขรายการปรับเพิ่ม/ลด) ================= -->
+    <div class="modal-overlay" id="adjustmentModal" style="display:none;">
+        <div class="modal-card" style="max-width:680px;width:95%;max-height:90vh;display:flex;flex-direction:column;padding:0;border-radius:12px;overflow:hidden;">
+            <div class="modal-header" style="padding:16px 24px;border-bottom:1px solid #e2e8f0;margin:0;background:#fff;">
+                <div>
+                    <h3 id="adjModalTitle" style="margin:0;font-size:16.5px;font-weight:700;color:#0f172a;">แก้ไขรายการปรับเพิ่ม/ลด</h3>
+                    <div id="adjModalSub" style="font-size:12.5px;color:#64748b;margin-top:2px;">-</div>
+                </div>
+                <button type="button" class="modal-close" onclick="closeModal('adjustmentModal')">&times;</button>
+            </div>
+            <div style="padding:20px 24px;overflow-y:auto;flex:1;">
+                <input type="hidden" id="adjItemIndex">
+                <div class="payroll-section-divider" style="margin-top:0;"><h4>ข้อมูลเงินเดือน / ค่าจ้าง</h4></div>
+                <div class="payroll-form-grid">
+                    <div class="payroll-field">
+                        <label>เงินเดือน / ค่าจ้าง (บาท)</label>
+                        <input type="number" id="adjBaseSalary" step="0.01" min="0" oninput="recalcAdjustmentModal()">
+                    </div>
+                    <div class="payroll-field">
+                        <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;white-space:nowrap;">
+                            <span>ประกันสังคม (บาท)</span>
+                            <label style="display:inline-flex;align-items:center;gap:5px;font-weight:500;font-size:11.5px;margin:0;cursor:pointer;white-space:nowrap;">
+                                <input type="checkbox" id="adjSsoAuto" checked onchange="recalcAdjustmentModal()"> คำนวณอัตโนมัติ
+                            </label>
+                        </label>
+                        <input type="number" id="adjSsoAmount" step="1" min="0" oninput="recalcAdjustmentModal()">
+                    </div>
+                    <div class="payroll-field">
+                        <label>หัก ณ ที่จ่าย 40(1)</label>
+                        <input type="number" id="adjWht401" step="0.01" min="0" oninput="recalcAdjustmentModal()">
+                    </div>
+                    <div class="payroll-field">
+                        <label>หัก ณ ที่จ่าย 40(2)</label>
+                        <input type="number" id="adjWht402" step="0.01" min="0" oninput="recalcAdjustmentModal()">
+                    </div>
+                </div>
+
+                <div class="payroll-section-divider"><h4>รายการปรับเพิ่ม</h4></div>
+                <div class="payroll-form-grid">
+                    <div class="payroll-field">
+                        <label>ค่าล่วงเวลา (OT)</label>
+                        <input type="number" id="adjOvertime" step="0.01" min="0" oninput="recalcAdjustmentModal()">
+                    </div>
+                    <div class="payroll-field">
+                        <label>ค่าคอมมิชชั่น (Commission)</label>
+                        <input type="number" id="adjCommission" step="0.01" min="0" oninput="recalcAdjustmentModal()">
+                    </div>
+                </div>
+                <div id="adjOtherAdditionsList" style="margin-top:10px;display:flex;flex-direction:column;gap:8px;"></div>
+                <button type="button" class="payroll-action-btn primary" onclick="addCustomAdjRow('addition')" style="margin-top:8px;">+ เพิ่มรายการปรับเพิ่ม</button>
+
+                <div class="payroll-section-divider"><h4>รายการปรับลด</h4></div>
+                <div class="payroll-form-grid">
+                    <div class="payroll-field">
+                        <label>หักขาด / ลา / มาสาย</label>
+                        <input type="number" id="adjAbsence" step="0.01" min="0" oninput="recalcAdjustmentModal()">
+                    </div>
+                </div>
+                <div id="adjOtherDeductionsList" style="margin-top:10px;display:flex;flex-direction:column;gap:8px;"></div>
+                <button type="button" class="payroll-action-btn danger" onclick="addCustomAdjRow('deduction')" style="margin-top:8px;">+ เพิ่มรายการปรับลด</button>
+
+                <div class="payroll-field" style="margin-top:16px;">
+                    <label>หมายเหตุในสลิปเงินเดือนพนักงาน</label>
+                    <input type="text" id="adjPayslipNote" placeholder="ข้อความที่ต้องการแสดงในสลิปเงินเดือน...">
+                </div>
+
+                <div style="margin-top:16px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+                    <span style="font-weight:600;color:#0369a1;">ยอดจ่ายสุทธิพนักงาน (Net Pay)</span>
+                    <strong id="adjNetPayPreview" style="font-size:20px;color:#0284c7;">฿ 0.00</strong>
+                </div>
+            </div>
+            <div class="modal-footer" style="padding:14px 24px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;justify-content:flex-end;gap:10px;margin:0;">
+                <button type="button" class="btn-secondary" onclick="closeModal('adjustmentModal')" style="height:36px;padding:0 16px;border-radius:8px;cursor:pointer;">ยกเลิก</button>
+                <button type="button" class="btn-primary" onclick="saveAdjustmentModal()" style="height:36px;padding:0 20px;border-radius:8px;font-weight:600;cursor:pointer;">บันทึก</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= Modal: Record Salary Payment ================= -->
+    <div class="modal-overlay" id="recordPaymentModal" style="display:none;">
+        <div class="modal-card" style="max-width:520px;width:94%;padding:0;border-radius:12px;overflow:hidden;">
+            <div class="modal-header" style="padding:16px 22px;border-bottom:1px solid #e2e8f0;margin:0;background:#fff;">
+                <h3 style="margin:0;font-size:16.5px;font-weight:700;color:#0f172a;">บันทึกการจ่ายเงินเดือน</h3>
+                <button type="button" class="modal-close" onclick="closeModal('recordPaymentModal')">&times;</button>
+            </div>
+            <div style="padding:20px 22px;display:flex;flex-direction:column;gap:12px;">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                    <div class="payroll-field">
+                        <label>วันที่ชำระเงิน *</label>
+                        <input type="date" id="payModalDate">
+                    </div>
+                    <div class="payroll-field">
+                        <label>ยอดชำระ (บาท) *</label>
+                        <input type="number" id="payModalAmount" step="0.01" min="0">
+                    </div>
+                </div>
+                <div class="payroll-field">
+                    <label>ช่องทางการชำระ</label>
+                    <select id="payModalMethod">
+                        <option value="TRANSFER">โอนเงิน (ธนาคาร)</option>
+                        <option value="CASH">เงินสด</option>
+                    </select>
+                </div>
+                <div class="payroll-field">
+                    <label>หักจากบัญชีธนาคาร / เงินสดย่อยของบริษัท</label>
+                    <select id="payModalBankAccount">
+                        <option value="">-- ไม่ระบุบัญชี (บันทึกเฉพาะสถานะจ่ายเงินเดือน) --</option>
+                    </select>
+                </div>
+                <div class="payroll-field">
+                    <label>เลขที่อ้างอิง / สลิปโอนเงิน</label>
+                    <input type="text" id="payModalRef" placeholder="เช่น PAY-REF-001">
+                </div>
+                <div class="payroll-field">
+                    <label>หมายเหตุ</label>
+                    <input type="text" id="payModalNotes" placeholder="หมายเหตุการจ่ายเงินเดือน...">
+                </div>
+            </div>
+            <div class="modal-footer" style="padding:14px 22px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;justify-content:flex-end;gap:10px;margin:0;">
+                <button type="button" class="btn-secondary" onclick="closeModal('recordPaymentModal')" style="height:36px;padding:0 16px;border-radius:8px;cursor:pointer;">ยกเลิก</button>
+                <button type="button" class="btn-primary" onclick="submitSalaryPayment()" style="height:36px;padding:0 20px;border-radius:8px;font-weight:600;cursor:pointer;">ยืนยันการชำระเงิน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= Modal: Payroll & SSO Settings ================= -->
+    <div class="modal-overlay" id="payrollSettingsModal" style="display:none;">
+        <div class="modal-card" style="max-width:640px;width:95%;max-height:90vh;display:flex;flex-direction:column;padding:0;border-radius:12px;overflow:hidden;">
+            <div class="modal-header" style="padding:16px 24px;border-bottom:1px solid #e2e8f0;margin:0;background:#fff;">
+                <h3 style="margin:0;font-size:16.5px;font-weight:700;color:#0f172a;">ตั้งค่าเงินเดือน ประกันสังคม และสลิปเงินเดือน</h3>
+                <button type="button" class="modal-close" onclick="closeModal('payrollSettingsModal')">&times;</button>
+            </div>
+            <div style="padding:20px 24px;overflow-y:auto;flex:1;">
+                <div class="payroll-section-divider" style="margin-top:0;"><h4>ข้อมูลนายจ้างสำหรับประกันสังคม (สปส. 1-10)</h4></div>
+                <div class="payroll-form-grid">
+                    <div class="payroll-field">
+                        <label>เลขที่บัญชีนายจ้าง (10 หลัก)</label>
+                        <input type="text" id="setEmployerSsoNo" maxlength="20" placeholder="เช่น 1001234567">
+                    </div>
+                    <div class="payroll-field">
+                        <label>ลำดับที่สาขา (6 หลัก)</label>
+                        <input type="text" id="setEmployerBranchNo" maxlength="10" placeholder="000000">
+                    </div>
+                    <div class="payroll-field">
+                        <label>สำนักงานประกันสังคมพื้นที่</label>
+                        <input type="text" id="setSsoOffice" placeholder="เช่น กรุงเทพมหานครพื้นที่ 6">
+                    </div>
+                    <div class="payroll-field">
+                        <label>อัตราประกันสังคมเริ่มต้น (%)</label>
+                        <input type="number" id="setDefaultSsoRate" step="0.5" min="0" max="10" value="5">
+                    </div>
+                    <div class="payroll-field">
+                        <label>เพดานค่าจ้างขั้นต่ำ (บาท)</label>
+                        <input type="number" id="setSsoMinWage" value="1650">
+                    </div>
+                    <div class="payroll-field">
+                        <label>เพดานค่าจ้างสูงสุด (บาท)</label>
+                        <input type="number" id="setSsoMaxWage" value="15000">
+                    </div>
+                </div>
+
+                <div class="payroll-section-divider"><h4>ตั้งค่าสลิปเงินเดือน (Pay Slip)</h4></div>
+                <div class="payroll-form-grid">
+                    <div class="payroll-field">
+                        <label>ชื่อผู้มีอำนาจลงนาม</label>
+                        <input type="text" id="setSignerName" placeholder="ชื่อ-นามสกุล">
+                    </div>
+                    <div class="payroll-field">
+                        <label>ตำแหน่งผู้ลงนาม</label>
+                        <input type="text" id="setSignerPos" placeholder="เช่น กรรมการผู้จัดการ / ฝ่ายบุคคล">
+                    </div>
+                </div>
+                <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:13px;">
+                    <label><input type="checkbox" id="setShowLogo" checked> แสดงโลโก้บริษัท</label>
+                    <label><input type="checkbox" id="setShowCode" checked> แสดงรหัสพนักงาน</label>
+                    <label><input type="checkbox" id="setShowDept" checked> แสดงแผนก</label>
+                    <label><input type="checkbox" id="setShowPos" checked> แสดงตำแหน่ง</label>
+                    <label><input type="checkbox" id="setShowBank" checked> แสดงเลขบัญชีธนาคาร</label>
+                    <label><input type="checkbox" id="setShowSig" checked> แสดงลายเซ็นผู้จ่าย</label>
+                </div>
+            </div>
+            <div class="modal-footer" style="padding:14px 24px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;justify-content:flex-end;gap:10px;margin:0;">
+                <button type="button" class="btn-secondary" onclick="closeModal('payrollSettingsModal')" style="height:36px;padding:0 16px;border-radius:8px;cursor:pointer;">ยกเลิก</button>
+                <button type="button" class="btn-primary" onclick="savePayrollSettings()" style="height:36px;padding:0 20px;border-radius:8px;font-weight:600;cursor:pointer;">บันทึกการตั้งค่า</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="../assets/js/modules/doc-toast.js"></script>
+    <script src="../assets/js/theme-manager.js"></script>
+    <script src="../assets/js/auth-guard.js"></script>
+    <script src="/assets/js/global-navbar.js"></script>
+    <script src="../assets/js/payroll-payslip.js"></script>
+    <script src="../assets/js/payrolls.js"></script>
+</body>
+</html>

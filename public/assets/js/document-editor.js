@@ -349,8 +349,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // =========================================================================
     function setupCustomerDropdown() {
         if (!customerSelect) return;
-        const parent = customerSelect.parentElement;
+        // Defensive fix: if theme-manager already wrapped customerSelect in .mam-select-wrap, hide that wrapper!
+        const mamWrap = customerSelect.closest('.mam-select-wrap');
+        const parent = document.getElementById('faMountCustomerSelect') || customerSelect.closest('.row-field-wrap') || (mamWrap ? mamWrap.parentElement : customerSelect.parentElement);
         if (!parent) return;
+        if (mamWrap) mamWrap.style.display = 'none';
+        customerSelect.style.display = 'none';
 
         let wrap = parent.querySelector('.customer-dropdown-wrap');
         if (!wrap) {
@@ -358,7 +362,7 @@ document.addEventListener('DOMContentLoaded', () => {
             wrap.className = 'customer-dropdown-wrap';
 
             const isPo = getDocType() === 'PURCHASE_ORDER';
-            const placeholder = isPo ? 'ค้นหาหรือพิมพ์ชื่อผู้จำหน่าย / คู่ค้า...' : 'ค้นหาหรือพิมพ์ชื่อลูกค้า / องค์กร...';
+            const placeholder = isPo ? 'เลือกผู้จำหน่าย หรือพิมพ์เพื่อค้นหา/สร้างใหม่...' : 'เลือกลูกค้า หรือพิมพ์เพื่อค้นหา/สร้างใหม่...';
 
             wrap.innerHTML = `
                 <input type="text" id="customerSearchInput" class="customer-clean-input customer-search-input" placeholder="${placeholder}" autocomplete="off">
@@ -370,7 +374,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="customer-dropdown-menu" style="display: none;"></div>
             `;
 
-            customerSelect.style.display = 'none';
             parent.appendChild(wrap);
         }
 
@@ -401,14 +404,14 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const footerHtml = `
-                <div class="customer-dropdown-footer">
-                    <a href="${contactUrl}" target="_blank" class="btn-customer-dropdown-action">
+                <div class="customer-dropdown-footer" style="display:flex; gap:6px;">
+                    <button type="button" class="btn-customer-dropdown-action btn-quick-add-customer" style="flex:1; border:none; cursor:pointer; background:#eff6ff; color:#1d4ed8; font-weight:600; justify-content:center;">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                             <line x1="12" y1="5" x2="12" y2="19"></line>
                             <line x1="5" y1="12" x2="19" y2="12"></line>
                         </svg>
-                        <span>เพิ่ม / จัดการรายชื่อ${contactLabel}ใหม่</span>
-                    </a>
+                        <span>${query ? `บันทึก "${escapeHtml(query)}" เป็น${contactLabel}ใหม่` : `เพิ่ม${contactLabel}ใหม่ทันที`}</span>
+                    </button>
                 </div>
             `;
 
@@ -416,10 +419,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 customerDropdownMenu.innerHTML = `
                     <div class="customer-dropdown-empty">
                         <div>ไม่พบรายชื่อที่ตรงกับคำค้นหา ${query ? `"${escapeHtml(query)}"` : ''}</div>
-                        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">(สามารถใช้ชื่อที่พิมพ์นี้ เพื่อออกเอกสารได้ทันที)</div>
+                        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">(คลิกปุ่มด้านล่างเพื่อบันทึกเป็น${contactLabel}ใหม่ หรือพิมพ์ใช้งานในเอกสารนี้ได้เลย)</div>
                     </div>
                     ${footerHtml}
                 `;
+                customerDropdownMenu.querySelector('.btn-quick-add-customer')?.addEventListener('mousedown', (ev) => {
+                    ev.preventDefault();
+                    closeCustomerMenu();
+                    if (typeof window.openQuickCustomerModal === 'function') window.openQuickCustomerModal(query || '', isPo);
+                });
                 return;
             }
 
@@ -454,6 +462,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     selectCustomerItem(key);
                 });
             });
+            customerDropdownMenu.querySelector('.btn-quick-add-customer')?.addEventListener('mousedown', (ev) => {
+                ev.preventDefault();
+                closeCustomerMenu();
+                if (typeof window.openQuickCustomerModal === 'function') window.openQuickCustomerModal(query || '', isPo);
+            });
         }
 
         function selectCustomerItem(key) {
@@ -471,6 +484,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (customerContact) customerContact.value = c.contactPerson || '';
             if (customerPhone) customerPhone.value = c.phone || '';
             if (customerCreditTerms && c.creditTerms) customerCreditTerms.value = c.creditTerms;
+            if (typeof window.syncFaCreditFromTerms === 'function') window.syncFaCreditFromTerms();
             if (typeof updateDueDateFromCredit === 'function') updateDueDateFromCredit();
 
             closeCustomerMenu();
@@ -638,7 +652,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (unitInput && p.unit) unitInput.value = p.unit;
             if (priceInput && (p.unit_price !== undefined)) priceInput.value = p.unit_price;
-            if (descInput && p.description) descInput.value = p.description;
+            if (descInput && p.description) {
+                descInput.value = p.description;
+                autoResizeDescTextarea(descInput);
+            }
 
             closeMenu();
             calculateAll();
@@ -767,8 +784,50 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    function autoResizeDescTextarea(el) {
+        if (!el) return;
+        el.style.height = 'auto';
+        const minH = el.value && el.value.trim() ? 44 : 38;
+        el.style.height = Math.max(minH, el.scrollHeight + 2) + 'px';
+    }
+
+    function formatHamperDocDescription(hmpDet, includeItems = true) {
+        const lines = [];
+        const pkg = (hmpDet.packaging_desc || '').trim();
+        const rib = (hmpDet.ribbon_desc || '').trim();
+
+        const metaParts = [];
+        if (pkg) metaParts.push(`ภาชนะ: ${pkg}`);
+        if (rib) metaParts.push(`ตกแต่ง: ${rib}`);
+        if (metaParts.length > 0) {
+            lines.push(metaParts.join(' | '));
+        }
+
+        if (includeItems && Array.isArray(hmpDet.items) && hmpDet.items.length > 0) {
+            // Avoid duplicating packaging/ribbon items already shown in header line
+            const contentItems = hmpDet.items.filter(it => {
+                const code = String(it.product_code || '').toUpperCase();
+                const name = String(it.product_real_name || it.item_name || '').trim();
+                const isPkgDup = pkg && (code.startsWith('BAG-') || name === pkg || name.includes(pkg));
+                const isRibDup = rib && (code.startsWith('PRM-') && (name === rib || name.includes(rib)));
+                return !isPkgDup && !isRibDup;
+            });
+
+            const listToFormat = contentItems.length > 0 ? contentItems : hmpDet.items;
+            lines.push(`รายการสินค้าภายในชุด (${listToFormat.length} รายการ):`);
+            listToFormat.forEach((it, idx) => {
+                const itemName = (it.product_real_name || it.item_name || '-').trim();
+                const qty = Number(it.quantity) || 1;
+                const unit = (it.product_unit || 'ชิ้น').trim();
+                lines.push(`${idx + 1}. ${itemName} (${qty} ${unit})`);
+            });
+        }
+
+        return lines.join('\n');
+    }
+
     // 1. Dynamic Row Additions
-    function createRow(name = '', desc = '', qty = 1, unit = 'ชิ้น', price = 0, productId = null) {
+    function createRow(name = '', desc = '', qty = 1, unit = 'ชิ้น', price = 0, productId = null, discount = 0) {
         const tr = document.createElement('tr');
         tr.className = 'item-row';
         if (productId) {
@@ -787,7 +846,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </button>
                     <div class="product-dropdown-menu" style="display: none;"></div>
                 </div>
-                <textarea class="table-textarea item-desc" placeholder="คำอธิบายเพิ่มเติม (ถ้ามี)">${escapeHtml(desc)}</textarea>
+                <textarea class="table-textarea item-desc" placeholder="คำอธิบายเพิ่มเติม (กด Shift+Enter ขึ้นบรรทัดใหม่)">${escapeHtml(desc)}</textarea>
             </td>
             <td class="col-qty">
                 <input type="number" class="table-input item-qty text-right" min="0" step="any" value="${qty}">
@@ -798,6 +857,9 @@ document.addEventListener('DOMContentLoaded', () => {
             <td class="col-price">
                 <input type="number" class="table-input item-price text-right" min="0" step="0.01" value="${price}">
             </td>
+            <td class="col-item-disc">
+                <input type="number" class="table-input item-discount text-right" min="0" step="0.01" value="${discount || 0}" placeholder="0.00">
+            </td>
             <td class="col-total text-right">
                 <strong class="item-line-total">0.00</strong>
             </td>
@@ -807,7 +869,16 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
 
         setupRowListeners(tr);
+        const discInp = tr.querySelector('.item-discount');
+        if (discInp) discInp.addEventListener('input', calculateAll);
         itemsTbody.appendChild(tr);
+
+        const descArea = tr.querySelector('.item-desc');
+        if (descArea) {
+            descArea.addEventListener('input', () => autoResizeDescTextarea(descArea));
+            if (desc) autoResizeDescTextarea(descArea);
+        }
+
         updateRowNumbers();
         calculateAll();
         return tr;
@@ -841,7 +912,8 @@ document.addEventListener('DOMContentLoaded', () => {
         rows.forEach(row => {
             const qty = parseFloat(row.querySelector('.item-qty').value) || 0;
             const price = parseFloat(row.querySelector('.item-price').value) || 0;
-            const lineTotal = Math.max(0, qty * price);
+            const lineDisc = parseFloat(row.querySelector('.item-discount')?.value) || 0;
+            const lineTotal = Math.max(0, (qty * price) - lineDisc);
             row.querySelector('.item-line-total').textContent = lineTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             subtotal += lineTotal;
         });
@@ -1049,6 +1121,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Helper: Determine doc type
     function getDocType() {
         const path = window.location.pathname.toLowerCase();
+        if (path.includes('credit-note')) return 'CREDIT_NOTE';
+        if (path.includes('debit-note')) return 'DEBIT_NOTE';
         if (path.includes('cash-sale')) return 'CASH_SALE';
         if (path.includes('purchase-order')) return 'PURCHASE_ORDER';
         if (path.includes('billing')) return 'BILLING_NOTE';
@@ -1062,6 +1136,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function getListPage() {
         const type = getDocType();
+        if (type === 'CREDIT_NOTE') return 'credit-notes.html';
+        if (type === 'DEBIT_NOTE') return 'debit-notes.html';
         if (type === 'CASH_SALE') return 'cash-sales.html';
         if (type === 'PURCHASE_ORDER') return 'purchase-orders.html';
         if (type === 'BILLING_NOTE') return 'billing-notes.html';
@@ -1163,9 +1239,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const qty = parseFloat(r.querySelector('.item-qty')?.value) || 1;
             const unit = r.querySelector('.item-unit')?.value || 'ชิ้น';
             const price = parseFloat(r.querySelector('.item-price')?.value) || 0;
-            const disc = 0;
+            const disc = parseFloat(r.querySelector('.item-discount')?.value) || 0;
             const vat = (vatTypeSelect?.value === 'none') ? 0 : 7;
-            const total = Math.max(0, qty * price);
+            const total = Math.max(0, (qty * price) - disc);
 
             if (name) {
                 items.push({
@@ -1237,7 +1313,8 @@ document.addEventListener('DOMContentLoaded', () => {
             status: targetStatus,
             remarks: (document.getElementById('chkShowRemarksOnDoc')?.checked === false) ? '' : (document.getElementById('docRemarks')?.value || document.querySelector('.remarks-textarea')?.value || ''),
             terms: document.getElementById('docInternalNotes')?.value || '',
-            items: items
+            items: items,
+            ...(typeof window.getFlowAccountExtraPayload === 'function' ? window.getFlowAccountExtraPayload() : {})
         };
 
         const targetList = getListPage();
@@ -1251,7 +1328,9 @@ document.addEventListener('DOMContentLoaded', () => {
             'WAITING_APPROVAL': 'รออนุมัติ',
             'APPROVED': 'อนุมัติแล้ว',
             'ISSUED': 'รอชำระ',
+            'PARTIAL_PAID': 'แบ่งจ่าย',
             'PAID': 'ชำระแล้ว',
+            'REFUNDED': 'คืนเงินแล้ว',
             'COMPLETED': 'ดำเนินการแล้ว',
             'CANCELLED': 'ยกเลิก'
         };
@@ -1647,7 +1726,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         it.quantity || 1,
                         it.unit || 'ชิ้น',
                         it.unit_price || 0,
-                        it.product_id || null
+                        it.product_id || null,
+                        it.discount || 0
                     );
                     const descArea = row.querySelector('.item-desc');
                     if (descArea && it.description) {
@@ -1702,13 +1782,18 @@ document.addEventListener('DOMContentLoaded', () => {
             const urlParams = new URLSearchParams(window.location.search);
             const isSplit = urlParams.get('split') === 'true';
             const isDeposit = urlParams.get('deposit') === 'true';
-            if (isSplit || isDeposit) {
+            const splitMode = urlParams.get('splitMode') || 'amount';
+            if ((isSplit || isDeposit) && splitMode !== 'qty') {
                 const initialPct = parseFloat(urlParams.get('percent')) || 50;
                 window.applyRefSplitOrDeposit('percent', initialPct);
             } else {
                 calculateAll();
             }
+            if (document.getElementById('faOrigDocTotal') && detail.grand_total) {
+                document.getElementById('faOrigDocTotal').value = Number(detail.grand_total).toFixed(2);
+            }
             renderLinkedDocBanner(detail, { isSplit, isDeposit });
+            window.dispatchEvent(new CustomEvent('mam:refLoaded', { detail }));
 
             return detail;
         } catch (err) {
@@ -1775,7 +1860,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (Array.isArray(doc.items) && doc.items.length > 0) {
             itemsTbody.innerHTML = '';
             doc.items.forEach(it => {
-                const tr = createRow(it.item_name || '', it.description || '', it.quantity || 1, it.unit || 'ชิ้น', it.unit_price || 0, it.product_id || null);
+                const tr = createRow(it.item_name || '', it.description || '', it.quantity || 1, it.unit || 'ชิ้น', it.unit_price || 0, it.product_id || null, it.discount || 0);
                 const descArea = tr.querySelector('.item-desc');
                 if (descArea && it.description) {
                     descArea.style.height = 'auto';
@@ -1812,8 +1897,34 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         calculateAll();
+        if (!options.isCopy) {
+            window.__mamLastLoadedDoc = doc;
+            window.dispatchEvent(new CustomEvent('mam:docLoaded', { detail: doc }));
+        }
     }
     window.populateDocumentForm = populateDocumentForm;
+    window.calculateDocumentTotals = calculateAll;
+    window.reloadEditorCustomers = loadCustomersFromApi;
+    window.selectEditorCustomer = selectCustomerByNameOrId;
+    window.updateEditorDueDate = () => { if (typeof updateDueDateFromCredit === 'function') updateDueDateFromCredit(); };
+
+    // Auto-load FlowAccount parity addons (Payment Modal, History Drawer, Editor Addons)
+    (function loadFlowAccountAddons() {
+        const scripts = [
+            '/assets/js/modules/payment-modal.js?v=4',
+            '/assets/js/modules/doc-history-drawer.js?v=4',
+            '/assets/js/modules/editor-flowaccount-addons.js?v=4'
+        ];
+        scripts.forEach(src => {
+            const base = src.split('?')[0];
+            if (!document.querySelector(`script[src*="${base}"]`)) {
+                const s = document.createElement('script');
+                s.src = src;
+                s.async = false;
+                document.body.appendChild(s);
+            }
+        });
+    })();
 
     async function syncCompanyHeaderFromApi() {
         try {
@@ -1920,25 +2031,24 @@ document.addEventListener('DOMContentLoaded', () => {
                             const hmpDet = rDet.ok ? await rDet.json() : found;
                             
                             itemsTbody.innerHTML = '';
-                            const descLines = [];
-                            if (hmpDet.packaging_desc) descLines.push(`บรรจุภัณฑ์: ${hmpDet.packaging_desc}`);
-                            if (hmpDet.ribbon_desc) descLines.push(`โบว์ตกแต่ง: ${hmpDet.ribbon_desc}`);
-                            if (Array.isArray(hmpDet.items)) {
-                                hmpDet.items.forEach(it => {
-                                    descLines.push(`• ${it.item_name} (${it.quantity || 1} ชิ้น)`);
-                                });
-                            }
+                            const includeItemsParam = urlParams.get('include_items');
+                            const includeItems = includeItemsParam !== null
+                                ? includeItemsParam !== '0'
+                                : (selectedHamperData && selectedHamperData.includeItems !== undefined ? Boolean(selectedHamperData.includeItems) : true);
+                            const formattedDesc = formatHamperDocDescription(hmpDet, includeItems);
 
                             if (productsLoadedPromise) await productsLoadedPromise;
                             const matchedHmpProd = globalProductsList.find(p => p.code === hmpDet.code || p.name === hmpDet.name);
-                            createRow(
+                            const prefillQty = Math.max(1, parseInt(urlParams.get('prefill_qty') || (selectedHamperData && selectedHamperData.qty) || 1, 10) || 1);
+                            const createdRow = createRow(
                                 `[${hmpDet.code}] ${hmpDet.name}`,
-                                descLines.join('\n'),
-                                1,
+                                formattedDesc,
+                                prefillQty,
                                 'ชุด',
                                 Number(hmpDet.selling_price) || 0,
                                 matchedHmpProd ? matchedHmpProd.id : null
                             );
+                            autoResizeDescTextarea(createdRow.querySelector('.item-desc'));
                             calculateAll();
                             sessionStorage.removeItem('MAM_SELECTED_HAMPER');
                         }

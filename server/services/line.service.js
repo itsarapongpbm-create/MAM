@@ -107,6 +107,12 @@ function buildOrderStatusText(order, eventType) {
     if (eventType === 'SHIPPED') {
         return `[Giftory TH] คำสั่งซื้อ ${order.order_number} อยู่ระหว่างการจัดส่งแล้ว\nข้อมูลจัดส่ง/เลขพัสดุ: ${order.tracking_number || 'ตามรอบจัดส่งที่นัดหมาย'}`;
     }
+    if (eventType === 'SLIP_REJECTED') {
+        return `[Giftory TH] หลักฐานการโอนเงินสำหรับคำสั่งซื้อ ${order.order_number} ไม่ผ่านการตรวจสอบ\nเหตุผล: ${order.cancel_reason || 'สลิปไม่ชัดเจนหรือไม่ตรงยอด'}\nระบบต่อเวลาจองสต็อกให้อีก 60 นาที กรุณาอัปโหลดสลิปใหม่อีกครั้ง`;
+    }
+    if (eventType === 'ORDER_CANCELLED') {
+        return `[Giftory TH] คำสั่งซื้อ ${order.order_number} ถูกยกเลิกแล้ว\nเหตุผล: ${order.cancel_reason || 'ยกเลิกคำสั่งซื้อ'}`;
+    }
     return `[Giftory TH] อัปเดตสถานะคำสั่งซื้อ ${order.order_number}: ${order.status}`;
 }
 

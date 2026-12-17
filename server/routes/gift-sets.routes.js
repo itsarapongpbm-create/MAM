@@ -6,6 +6,8 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const { scheduleStockBroadcast } = require('../services/stock-broadcaster.service');
+const { getBangkokPeriodYm } = require('../utils/datetime');
 
 // 1. ดึงรายการชุดกระเช้าทั้งหมด (พร้อม Filter: theme, search, min/max price)
 router.get('/', async (req, res) => {
@@ -458,85 +460,90 @@ router.delete('/batch-orders/:id', async (req, res) => {
     }
 });
 
-// 3.8 ประกอบกระเช้าทั้งชุดตามใบออเดอร์ (Batch Assemble & Deduct Stock)
+// 3.8 ประกอบกระเช้าทั้งชุดตามใบออเดอร์ (Batch Assemble & Deduct Stock — Atomic Transaction + Row Lock)
 router.post('/batch-orders/:id/assemble', async (req, res) => {
     try {
-        const order = await db.getAsync("SELECT * FROM hamper_batch_orders WHERE id = ?", [req.params.id]);
-        if (!order) return res.status(404).json({ error: 'ไม่พบใบออเดอร์นี้' });
-
-        if (order.status === 'ASSEMBLED' || order.status === 'COMPLETED') {
-            return res.status(400).json({ error: 'ออเดอร์นี้ได้ทำการประกอบและตัดสต็อกไปแล้ว' });
-        }
-
-        let items = [];
-        let sourcing = [];
-        try { items = JSON.parse(order.items_json || '[]'); } catch (_) {}
-        try { sourcing = JSON.parse(order.sourcing_json || '[]'); } catch (_) {}
-
-        if (sourcing.length === 0) {
-            return res.status(400).json({ error: 'ไม่พบรายการวัตถุดิบรวมในออเดอร์นี้' });
-        }
-
-        // ตรวจสอบสต็อกวัตถุดิบก่อนตัด (ถ้าไม่ได้ส่ง allow_negative: true)
         const allowNegative = Boolean(req.body && (req.body.allow_negative === true || req.body.allow_negative === 'true'));
-        if (!allowNegative) {
-            const shortages = [];
+        const userName = req.user?.name || req.user?.username || 'Admin (Batch Order)';
+
+        const txResult = await db.withTransaction(async () => {
+            const order = await db.getAsync(`SELECT * FROM hamper_batch_orders WHERE id = ?${db.lockClause()}`, [req.params.id]);
+            if (!order) {
+                const err = new Error('ไม่พบใบออเดอร์นี้');
+                err.statusCode = 404;
+                throw err;
+            }
+            if (order.status === 'ASSEMBLED' || order.status === 'COMPLETED') {
+                const err = new Error('ออเดอร์นี้ได้ทำการประกอบและตัดสต็อกไปแล้ว');
+                err.statusCode = 400;
+                throw err;
+            }
+
+            let items = [];
+            let sourcing = [];
+            try { items = JSON.parse(order.items_json || '[]'); } catch (_) {}
+            try { sourcing = JSON.parse(order.sourcing_json || '[]'); } catch (_) {}
+
+            if (sourcing.length === 0) {
+                const err = new Error('ไม่พบรายการวัตถุดิบรวมในออเดอร์นี้');
+                err.statusCode = 400;
+                throw err;
+            }
+
+            const asmDocNo = `ASM-${order.order_number}`;
+            const lockedProds = new Map();
             const reqByProdId = new Map();
+
             for (const row of sourcing) {
                 const deductQty = Number(row.total_required_qty) || 0;
                 if (deductQty <= 0) continue;
                 let prod = null;
                 if (row.product_id) {
-                    prod = await db.getAsync("SELECT * FROM products WHERE id = ?", [row.product_id]);
+                    prod = lockedProds.get(`id:${row.product_id}`) || await db.getAsync(`SELECT * FROM products WHERE id = ?${db.lockClause()}`, [row.product_id]);
                 }
                 if (!prod && row.product_code) {
-                    prod = await db.getAsync("SELECT * FROM products WHERE code = ?", [row.product_code]);
+                    prod = lockedProds.get(`code:${row.product_code}`) || await db.getAsync(`SELECT * FROM products WHERE code = ?${db.lockClause()}`, [row.product_code]);
                 }
                 if (prod) {
+                    lockedProds.set(`id:${prod.id}`, prod);
+                    if (prod.code) lockedProds.set(`code:${prod.code}`, prod);
                     const prevReq = reqByProdId.get(prod.id)?.reqQty || 0;
-                    reqByProdId.set(prod.id, {
-                        prod,
-                        row,
-                        reqQty: prevReq + deductQty
-                    });
+                    reqByProdId.set(prod.id, { prod, row, reqQty: prevReq + deductQty });
                 }
             }
-            for (const { prod, row, reqQty } of reqByProdId.values()) {
-                const availQty = Number(prod.quantity_on_hand) || 0;
-                if (availQty < reqQty) {
-                    shortages.push(`[${prod.code}] ${prod.name || row.item_name} (ต้องการ ${reqQty} แต่มี ${availQty} ${prod.unit || row.unit || 'ชิ้น'})`);
+
+            if (!allowNegative) {
+                const shortages = [];
+                for (const { prod, row, reqQty } of reqByProdId.values()) {
+                    const availQty = Number(prod.quantity_on_hand) || 0;
+                    if (availQty < reqQty) {
+                        shortages.push(`[${prod.code}] ${prod.name || row.item_name} (ต้องการ ${reqQty} แต่มี ${availQty} ${prod.unit || row.unit || 'ชิ้น'})`);
+                    }
+                }
+                if (shortages.length > 0) {
+                    const err = new Error(`สต็อกวัตถุดิบไม่เพียงพอสำหรับการประกอบตามใบออเดอร์ [${order.order_number}]:\n- ${shortages.join('\n- ')}`);
+                    err.statusCode = 400;
+                    err.shortages = shortages;
+                    throw err;
                 }
             }
-            if (shortages.length > 0) {
-                return res.status(400).json({
-                    error: `สต็อกวัตถุดิบไม่เพียงพอสำหรับการประกอบตามใบออเดอร์ [${order.order_number}]:\n- ${shortages.join('\n- ')}`,
-                    shortages
-                });
-            }
-        }
 
-        const userName = req.headers['x-user-name'] || (req.body && req.body.user_name) || 'Admin (Batch Order)';
-        const asmDocNo = `ASM-${order.order_number}`;
-
-        const deductedCount = await db.withTransaction(async () => {
             let count = 0;
+            const affectedEntries = new Set();
 
-            // 1. ตัดสต็อกวัตถุดิบตามที่คำนวณใน sourcing_json (อ่านยอดสดในลูปเสมอ)
+            // 1. ตัดสต็อกวัตถุดิบตามที่คำนวณใน sourcing_json (ภายใต้ Row Lock แล้ว)
             for (const row of sourcing) {
                 const deductQty = Number(row.total_required_qty) || 0;
                 if (deductQty <= 0) continue;
 
-                let prod = null;
-                if (row.product_id) {
-                    prod = await db.getAsync("SELECT * FROM products WHERE id = ?", [row.product_id]);
-                }
-                if (!prod && row.product_code) {
-                    prod = await db.getAsync("SELECT * FROM products WHERE code = ?", [row.product_code]);
-                }
+                const prod = (row.product_id && lockedProds.get(`id:${row.product_id}`))
+                    || (row.product_code && lockedProds.get(`code:${row.product_code}`))
+                    || null;
 
                 if (prod) {
                     const currentStock = Number(prod.quantity_on_hand) || 0;
                     const newStock = currentStock - deductQty;
+                    prod.quantity_on_hand = newStock;
 
                     await db.runAsync(
                         'UPDATE products SET quantity_on_hand = ?, stock_quantity = ? WHERE id = ?',
@@ -558,6 +565,7 @@ router.post('/batch-orders/:id/assemble', async (req, res) => {
                         userName
                     ]);
 
+                    affectedEntries.add(prod.id);
                     count++;
                 }
             }
@@ -567,7 +575,7 @@ router.post('/batch-orders/:id/assemble', async (req, res) => {
                 const buildQty = Number(h.quantity) || 0;
                 if (buildQty <= 0) continue;
 
-                let hamperProd = await db.getAsync("SELECT * FROM products WHERE code = ? LIMIT 1", [h.code]);
+                let hamperProd = await db.getAsync(`SELECT * FROM products WHERE code = ? LIMIT 1${db.lockClause()}`, [h.code]);
                 let newHamperStock = buildQty;
 
                 if (hamperProd) {
@@ -609,22 +617,29 @@ router.post('/batch-orders/:id/assemble', async (req, res) => {
                     `รับเข้าชุดกระเช้าสำเร็จรูป [${h.code}] ${h.name} ตามใบออเดอร์ [${order.order_number}] (${buildQty} ชุด)`,
                     userName
                 ]);
+                if (h.code) affectedEntries.add(h.code);
             }
 
             // 3. ปรับสถานะใบออเดอร์เป็น ASSEMBLED
             await db.runAsync("UPDATE hamper_batch_orders SET status = 'ASSEMBLED', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [order.id]);
 
-            return count;
+            if (affectedEntries.size > 0) {
+                db.afterCommit(() => scheduleStockBroadcast(Array.from(affectedEntries), `batch_assemble:${order.order_number}`));
+            }
+
+            return { orderNumber: order.order_number, asmDocNo, deductedCount: count };
         });
 
         res.json({
-            message: `ประกอบกระเช้าตามใบออเดอร์ [${order.order_number}] เรียบร้อยแล้ว (ตัดสต็อกวัตถุดิบ ${deductedCount} รายการ)`,
-            ref_doc_number: asmDocNo,
+            message: `ประกอบกระเช้าตามใบออเดอร์ [${txResult.orderNumber}] เรียบร้อยแล้ว (ตัดสต็อกวัตถุดิบ ${txResult.deductedCount} รายการ)`,
+            ref_doc_number: txResult.asmDocNo,
             status: 'ASSEMBLED'
         });
     } catch (err) {
-        console.error('Error batch assembling gift sets:', err);
-        res.status(500).json({ error: err.message });
+        if (!err.statusCode || err.statusCode >= 500) {
+            console.error('Error batch assembling gift sets:', err);
+        }
+        res.status(err.statusCode || 500).json({ error: err.message, ...(err.shortages ? { shortages: err.shortages } : {}) });
     }
 });
 
@@ -877,70 +892,85 @@ router.put('/:id', async (req, res) => {
     }
 });
 
-// 7. สั่งประกอบชุดกระเช้า (Assemble Gift Set: ตัดสต็อกวัตถุดิบตามสูตร BOM และเพิ่มสต็อกกระเช้าสำเร็จรูป)
+// 7. สั่งประกอบชุดกระเช้า (Assemble Gift Set: Atomic Transaction + Row Lock)
 router.post(['/:id/assemble', '/:id/produce'], async (req, res) => {
     try {
         const buildQty = Math.max(1, parseInt(req.body.quantity, 10) || 1);
-        const userName = req.body.user_name || 'ฝ่ายผลิต/จัดกระเช้า';
-
-        const set = await db.getAsync("SELECT * FROM gift_sets WHERE id = ?", [req.params.id]);
-        if (!set) return res.status(404).json({ error: 'ไม่พบข้อมูลชุดกระเช้า' });
-
-        const items = await db.allAsync(`
-            SELECT gsi.*,
-                   p.id as real_product_id,
-                   p.code as product_code,
-                   p.name as product_real_name,
-                   p.unit as product_unit,
-                   p.quantity_on_hand as current_stock,
-                   p.cost_price as live_cost_price
-            FROM gift_set_items gsi
-            LEFT JOIN products p ON gsi.product_id = p.id
-            WHERE gsi.gift_set_id = ?
-        `, [set.id]);
-
-        if (!items || items.length === 0) {
-            return res.status(400).json({ error: 'ชุดกระเช้านี้ยังไม่มีรายการวัตถุดิบในสูตร BOM' });
-        }
-
-        // ตรวจสอบสต็อกวัตถุดิบทุกชิ้นก่อนตัด (รวมยอดกรณีมีรหัสสินค้าซ้ำกันใน BOM)
-        const shortages = [];
-        const reqByProdId = new Map();
-        for (const it of items) {
-            if (!it.real_product_id) continue;
-            const reqQty = (Number(it.quantity) || 1) * buildQty;
-            const prev = reqByProdId.get(it.real_product_id);
-            reqByProdId.set(it.real_product_id, {
-                it,
-                reqQty: (prev ? prev.reqQty : 0) + reqQty
-            });
-        }
-        for (const { it, reqQty } of reqByProdId.values()) {
-            const availQty = Number(it.current_stock) || 0;
-            if (availQty < reqQty) {
-                shortages.push(`[${it.product_code}] ${it.item_name} (ต้องการ ${reqQty} แต่มี ${availQty} ${it.product_unit || 'ชิ้น'})`);
-            }
-        }
-
-        if (shortages.length > 0 && !(req.body && req.body.allow_negative === true)) {
-            return res.status(400).json({
-                error: `สต็อกวัตถุดิบไม่เพียงพอสำหรับการประกอบ ${buildQty} ชุด:\n- ${shortages.join('\n- ')}`
-            });
-        }
-
-        const now = new Date();
-        const datePrefix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const allowNegative = Boolean(req.body && (req.body.allow_negative === true || req.body.allow_negative === 'true'));
+        const userName = req.user?.name || req.user?.username || 'ฝ่ายผลิต/จัดกระเช้า';
+        const datePrefix = getBangkokPeriodYm();
         const asmDocNo = `ASM-${datePrefix}-${Math.floor(100 + Math.random() * 900)}`;
 
-        const { deductedCount, newHamperStock } = await db.withTransaction(async () => {
-            // 1. ตัดสต็อกวัตถุดิบรายชิ้นตามสูตร BOM (อ่านยอดสดในลูปเสมอ)
-            let count = 0;
+        const txRes = await db.withTransaction(async () => {
+            const set = await db.getAsync("SELECT * FROM gift_sets WHERE id = ?", [req.params.id]);
+            if (!set) {
+                const err = new Error('ไม่พบข้อมูลชุดกระเช้า');
+                err.statusCode = 404;
+                throw err;
+            }
+
+            const items = await db.allAsync(`
+                SELECT gsi.*,
+                       p.id as real_product_id,
+                       p.code as product_code,
+                       p.name as product_real_name,
+                       p.unit as product_unit,
+                       p.cost_price as live_cost_price
+                FROM gift_set_items gsi
+                LEFT JOIN products p ON gsi.product_id = p.id
+                WHERE gsi.gift_set_id = ?
+            `, [set.id]);
+
+            if (!items || items.length === 0) {
+                const err = new Error('ชุดกระเช้านี้ยังไม่มีรายการวัตถุดิบในสูตร BOM');
+                err.statusCode = 400;
+                throw err;
+            }
+
+            // ล็อกแถววัตถุดิบทุกชิ้นและตรวจสอบยอดคงเหลือสดภายใต้ Transaction เดียวกัน
+            const lockedProds = new Map();
+            const reqByProdId = new Map();
             for (const it of items) {
                 if (!it.real_product_id) continue;
+                if (!lockedProds.has(it.real_product_id)) {
+                    const fresh = await db.getAsync(`SELECT * FROM products WHERE id = ?${db.lockClause()}`, [it.real_product_id]);
+                    if (fresh) lockedProds.set(it.real_product_id, fresh);
+                }
+                const reqQty = (Number(it.quantity) || 1) * buildQty;
+                const prev = reqByProdId.get(it.real_product_id);
+                reqByProdId.set(it.real_product_id, {
+                    it,
+                    reqQty: (prev ? prev.reqQty : 0) + reqQty
+                });
+            }
+
+            if (!allowNegative) {
+                const shortages = [];
+                for (const [prodId, { it, reqQty }] of reqByProdId.entries()) {
+                    const prod = lockedProds.get(prodId);
+                    const availQty = Number(prod?.quantity_on_hand) || 0;
+                    if (availQty < reqQty) {
+                        shortages.push(`[${it.product_code}] ${it.item_name} (ต้องการ ${reqQty} แต่มี ${availQty} ${it.product_unit || 'ชิ้น'})`);
+                    }
+                }
+                if (shortages.length > 0) {
+                    const err = new Error(`สต็อกวัตถุดิบไม่เพียงพอสำหรับการประกอบ ${buildQty} ชุด:\n- ${shortages.join('\n- ')}`);
+                    err.statusCode = 400;
+                    throw err;
+                }
+            }
+
+            // 1. ตัดสต็อกวัตถุดิบรายชิ้นตามสูตร BOM
+            let count = 0;
+            const affectedEntries = new Set();
+            for (const it of items) {
+                if (!it.real_product_id) continue;
+                const freshProd = lockedProds.get(it.real_product_id);
+                if (!freshProd) continue;
                 const deductQty = (Number(it.quantity) || 1) * buildQty;
-                const freshProd = await db.getAsync("SELECT quantity_on_hand, cost_price FROM products WHERE id = ?", [it.real_product_id]);
-                const prevStock = Number(freshProd ? freshProd.quantity_on_hand : it.current_stock) || 0;
-                const newStock = Math.max(0, prevStock - deductQty);
+                const prevStock = Number(freshProd.quantity_on_hand) || 0;
+                const newStock = allowNegative ? (prevStock - deductQty) : Math.max(0, prevStock - deductQty);
+                freshProd.quantity_on_hand = newStock;
 
                 await db.runAsync(
                     'UPDATE products SET quantity_on_hand = ?, stock_quantity = ? WHERE id = ?',
@@ -956,16 +986,17 @@ router.post(['/:id/assemble', '/:id/produce'], async (req, res) => {
                     it.real_product_id,
                     -deductQty,
                     newStock,
-                    Number((freshProd && freshProd.cost_price) || it.live_cost_price || it.unit_cost) || 0,
+                    Number(freshProd.cost_price || it.live_cost_price || it.unit_cost) || 0,
                     asmDocNo,
                     `เบิกวัตถุดิบประกอบชุดกระเช้า [${set.code}] ${set.name} (${buildQty} ชุด)`,
                     userName
                 ]);
+                affectedEntries.add(it.real_product_id);
                 count++;
             }
 
             // 2. เพิ่มสต็อกให้สินค้าชุดกระเช้าสำเร็จรูป (HMP-xxx)
-            let hamperProd = await db.getAsync("SELECT * FROM products WHERE code = ? LIMIT 1", [set.code]);
+            let hamperProd = await db.getAsync(`SELECT * FROM products WHERE code = ? LIMIT 1${db.lockClause()}`, [set.code]);
             let hamperStockAfter = buildQty;
 
             if (hamperProd) {
@@ -1009,19 +1040,26 @@ router.post(['/:id/assemble', '/:id/produce'], async (req, res) => {
                 userName
             ]);
 
-            return { deductedCount: count, newHamperStock: hamperStockAfter };
+            if (set.code) affectedEntries.add(set.code);
+            if (affectedEntries.size > 0) {
+                db.afterCommit(() => scheduleStockBroadcast(Array.from(affectedEntries), `gift_set_assemble:${asmDocNo}`));
+            }
+
+            return { setCode: set.code, deductedCount: count, newHamperStock: hamperStockAfter };
         });
 
         res.json({
-            message: `ประกอบชุดกระเช้า [${set.code}] จำนวน ${buildQty} ชุดสำเร็จ (ตัดวัตถุดิบ ${deductedCount} รายการ)`,
+            message: `ประกอบชุดกระเช้า [${txRes.setCode}] จำนวน ${buildQty} ชุดสำเร็จ (ตัดวัตถุดิบ ${txRes.deductedCount} รายการ)`,
             assembled_qty: buildQty,
-            new_hamper_stock: newHamperStock,
-            deducted_items_count: deductedCount,
+            new_hamper_stock: txRes.newHamperStock,
+            deducted_items_count: txRes.deductedCount,
             ref_doc_number: asmDocNo
         });
     } catch (err) {
-        console.error('Error assembling gift set:', err);
-        res.status(500).json({ error: err.message });
+        if (!err.statusCode || err.statusCode >= 500) {
+            console.error('Error assembling gift set:', err);
+        }
+        res.status(err.statusCode || 500).json({ error: err.message });
     }
 });
 

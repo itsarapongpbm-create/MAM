@@ -20,13 +20,17 @@ if (!fs.existsSync(dbDir)) {
     fs.mkdirSync(dbDir, { recursive: true });
 }
 
-// 1. เตรียม SQLite Client เสมอเพื่อเป็น Fallback
-const sqliteDb = new sqlite3.Database(DB_PATH, (err) => {
-    if (err) console.error('Failed to init SQLite fallback:', err.message);
-});
-
 let usePostgres = Boolean(process.env.DATABASE_URL);
+const STRICT_POSTGRES = process.env.NODE_ENV === 'production' && usePostgres && process.env.ALLOW_SQLITE_FALLBACK !== 'true';
 let pool = null;
+let sqliteDb = null;
+
+// เตรียม SQLite Client เฉพาะในโหมดพัฒนาหรือเมื่อไม่ได้บังคับ Strict PostgreSQL
+if (!STRICT_POSTGRES) {
+    sqliteDb = new sqlite3.Database(DB_PATH, (err) => {
+        if (err) console.error('Failed to init SQLite fallback:', err.message);
+    });
+}
 
 if (usePostgres) {
     const { Pool, types } = require('pg');
@@ -62,12 +66,12 @@ function convertSql(sql, isPg = usePostgres) {
     );
     converted = converted.replace(/INTEGER PRIMARY KEY AUTOINCREMENT/gi, 'SERIAL PRIMARY KEY');
     converted = converted.replace(/\bDATETIME\b/gi, 'TIMESTAMPTZ');
-    converted = converted.replace(/strftime\('%Y-%m',\s*([a-zA-Z0-9_]+)\)/gi, 'SUBSTRING($1, 1, 7)');
-    converted = converted.replace(/strftime\('%Y',\s*([a-zA-Z0-9_]+)\)/gi, 'SUBSTRING($1, 1, 4)');
-    converted = converted.replace(/strftime\('%m',\s*([a-zA-Z0-9_]+)\)/gi, 'SUBSTRING($1, 6, 2)');
-    converted = converted.replace(/strftime\('%d',\s*([a-zA-Z0-9_]+)\)/gi, 'SUBSTRING($1, 9, 2)');
+    converted = converted.replace(/strftime\('%Y-%m',\s*([^)]+\)?[^,)]*)\)/gi, 'SUBSTRING(CAST($1 AS TEXT), 1, 7)');
+    converted = converted.replace(/strftime\('%Y',\s*([^)]+\)?[^,)]*)\)/gi, 'SUBSTRING(CAST($1 AS TEXT), 1, 4)');
+    converted = converted.replace(/strftime\('%m',\s*([^)]+\)?[^,)]*)\)/gi, 'SUBSTRING(CAST($1 AS TEXT), 6, 2)');
+    converted = converted.replace(/strftime\('%d',\s*([^)]+\)?[^,)]*)\)/gi, 'SUBSTRING(CAST($1 AS TEXT), 9, 2)');
     converted = converted.replace(/date\('now'\)/gi, "TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD')");
-    converted = converted.replace(/date\(([a-zA-Z0-9_.]+)\)/gi, 'SUBSTRING($1, 1, 10)');
+    converted = converted.replace(/date\(([a-zA-Z0-9_.]+)\)/gi, 'SUBSTRING(CAST($1 AS TEXT), 1, 10)');
     converted = converted.replace(/instr\(/gi, 'STRPOS(');
     if (/INSERT\s+OR\s+IGNORE\s+INTO/i.test(converted)) {
         converted = converted.replace(/INSERT\s+OR\s+IGNORE\s+INTO/gi, 'INSERT INTO');
@@ -91,9 +95,40 @@ const db = {
     pool,
     convertSql,
     isPostgres: () => usePostgres,
+    isStrictPostgres: () => STRICT_POSTGRES,
+    /**
+     * คืน ' FOR UPDATE' เมื่อรันอยู่ใน PostgreSQL Transaction (SQLite ล็อกระดับ transaction ผ่าน queue อยู่แล้ว)
+     */
+    lockClause: () => {
+        const activeTx = txStorage.getStore();
+        return (activeTx && activeTx.isPg) ? ' FOR UPDATE' : '';
+    },
+    isInTransaction: () => Boolean(txStorage.getStore()),
+    /**
+     * ลงทะเบียน callback ให้ทำงานหลัง Transaction COMMIT สำเร็จเท่านั้น (หาก ROLLBACK จะไม่รัน)
+     */
+    afterCommit: (fn) => {
+        if (typeof fn !== 'function') return;
+        const activeTx = txStorage.getStore();
+        if (activeTx && Array.isArray(activeTx.afterCommitCallbacks)) {
+            activeTx.afterCommitCallbacks.push(fn);
+        } else {
+            setImmediate(() => {
+                try { fn(); } catch (_) {}
+            });
+        }
+    },
     switchToSqlite: () => {
+        if (STRICT_POSTGRES) {
+            throw new Error('STRICT POSTGRES MODE: Refusing to fall back to SQLite in production to prevent split-brain data loss.');
+        }
         usePostgres = false;
         db.pool = null;
+        if (!sqliteDb) {
+            sqliteDb = new sqlite3.Database(DB_PATH, (err) => {
+                if (err) console.error('Failed to init SQLite fallback:', err.message);
+            });
+        }
         console.log('[FALLBACK] Switched database engine to SQLite (server/flowaccount.db)');
     },
 
@@ -113,16 +148,24 @@ const db = {
                 const cleanSql = finalSql.replace(/;?\s*$/, '');
 
                 if (isInsert && !hasReturning && !noIdTable) {
+                    const spName = activeTx ? 'sp_insert_ret' : null;
+                    if (spName) await queryTarget.query(`SAVEPOINT ${spName}`);
                     try {
                         const res = await queryTarget.query(`${cleanSql} RETURNING id`, params);
+                        if (spName) await queryTarget.query(`RELEASE SAVEPOINT ${spName}`);
                         return {
                             lastID: res.rows[0] ? res.rows[0].id : null,
                             changes: res.rowCount || 0
                         };
                     } catch (err) {
                         if (err.message && err.message.includes('column "id" does not exist')) {
+                            if (spName) await queryTarget.query(`ROLLBACK TO SAVEPOINT ${spName}`);
                             const fallbackRes = await queryTarget.query(cleanSql, params);
+                            if (spName) await queryTarget.query(`RELEASE SAVEPOINT ${spName}`);
                             return { lastID: null, changes: fallbackRes.rowCount || 0 };
+                        }
+                        if (spName) {
+                            try { await queryTarget.query(`ROLLBACK TO SAVEPOINT ${spName}`); } catch (_) {}
                         }
                         throw err;
                     }
@@ -134,9 +177,12 @@ const db = {
                     };
                 }
             } catch (err) {
-                if (!activeTx && (err.code === 'ECONNREFUSED' || err.message.includes('connection timeout'))) {
+                if (!STRICT_POSTGRES && !activeTx && (err.code === 'ECONNREFUSED' || (err.message && err.message.includes('connection timeout')))) {
                     db.switchToSqlite();
                     return db.runAsync(sql, params);
+                }
+                if (err.code === 'ECONNREFUSED' || (err.message && err.message.includes('connection timeout'))) {
+                    err.statusCode = 503;
                 }
                 throw err;
             }
@@ -155,9 +201,12 @@ const db = {
                 const res = await queryTarget.query(convertSql(sql, true), params);
                 return res.rows || [];
             } catch (err) {
-                if (!activeTx && (err.code === 'ECONNREFUSED' || err.message.includes('connection timeout'))) {
+                if (!STRICT_POSTGRES && !activeTx && (err.code === 'ECONNREFUSED' || (err.message && err.message.includes('connection timeout')))) {
                     db.switchToSqlite();
                     return db.allAsync(sql, params);
+                }
+                if (err.code === 'ECONNREFUSED' || (err.message && err.message.includes('connection timeout'))) {
+                    err.statusCode = 503;
                 }
                 throw err;
             }
@@ -181,9 +230,12 @@ const db = {
                 const res = await queryTarget.query(convertSql(sql, true), params);
                 return res.rows[0];
             } catch (err) {
-                if (!activeTx && (err.code === 'ECONNREFUSED' || err.message.includes('connection timeout'))) {
+                if (!STRICT_POSTGRES && !activeTx && (err.code === 'ECONNREFUSED' || (err.message && err.message.includes('connection timeout')))) {
                     db.switchToSqlite();
                     return db.getAsync(sql, params);
+                }
+                if (err.code === 'ECONNREFUSED' || (err.message && err.message.includes('connection timeout'))) {
+                    err.statusCode = 503;
                 }
                 throw err;
             }
@@ -210,17 +262,24 @@ const db = {
             try {
                 client = await pool.connect();
             } catch (err) {
-                if (err.code === 'ECONNREFUSED' || err.message.includes('connection timeout')) {
+                if (!STRICT_POSTGRES && (err.code === 'ECONNREFUSED' || (err.message && err.message.includes('connection timeout')))) {
                     db.switchToSqlite();
                     return db.withTransaction(fn);
+                }
+                if (err.code === 'ECONNREFUSED' || (err.message && err.message.includes('connection timeout'))) {
+                    err.statusCode = 503;
                 }
                 throw err;
             }
 
+            const afterCommitCallbacks = [];
             try {
                 await client.query('BEGIN');
-                const result = await txStorage.run({ isPg: true, client }, () => fn(db));
+                const result = await txStorage.run({ isPg: true, client, afterCommitCallbacks }, () => fn(db));
                 await client.query('COMMIT');
+                for (const cb of afterCommitCallbacks) {
+                    setImmediate(() => { try { cb(); } catch (_) {} });
+                }
                 return result;
             } catch (err) {
                 try { await client.query('ROLLBACK'); } catch (_) {}
@@ -232,10 +291,14 @@ const db = {
 
         // SQLite serialized transaction
         const runSqliteTx = async () => {
+            const afterCommitCallbacks = [];
             await rawSqliteRun('BEGIN TRANSACTION');
             try {
-                const result = await txStorage.run({ isPg: false }, () => fn(db));
+                const result = await txStorage.run({ isPg: false, afterCommitCallbacks }, () => fn(db));
                 await rawSqliteRun('COMMIT');
+                for (const cb of afterCommitCallbacks) {
+                    setImmediate(() => { try { cb(); } catch (_) {} });
+                }
                 return result;
             } catch (err) {
                 try { await rawSqliteRun('ROLLBACK'); } catch (_) {}

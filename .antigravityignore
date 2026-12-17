@@ -1,0 +1,17 @@
+# Dependencies & Build Artifacts
+node_modules/
+package-lock.json
+
+# Legacy, Backups, Scratch & Databases
+archive/
+backups/
+scratch/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.log
+
+# Large Media & Uploads
+public/uploads/
+public/assets/images/

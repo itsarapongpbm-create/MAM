@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>รายงานบัญชีและภาษี (Accounting &amp; Tax Reports) | MAM DESIGN AND SERVICE</title>
+    <link rel="icon" href="../assets/images/mam-logo.png" type="image/png">
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="../assets/css/auth.css?v=30">
+    <link rel="stylesheet" href="../assets/css/dashboard.css?v=30">
+    <link rel="stylesheet" href="../assets/css/document-editor.css?v=25">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/reports.css?v=2">
+</head>
+<body class="dashboard-body">
+
+    <!-- Top Navigation Bar (Global Standard Component) -->
+    <header class="top-navbar" id="globalTopNavbar">
+        <div class="nav-left">
+            <button class="btn-toggle-sidebar" id="toggleSidebarBtn" aria-label="Toggle menu" title="เปิด/ปิด เมนูด้านข้าง">
+                <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none">
+                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <line x1="3" y1="18" x2="21" y2="18"></line>
+                </svg>
+            </button>
+            <a href="/dashboard/index.html" class="topbar-logo" title="หน้าหลักภาพรวมธุรกิจ">
+                <img src="/assets/images/mam-logo.png" alt="MAM DESIGN AND SERVICE" style="height: 38px; width: auto; object-fit: contain;">
+            </a>
+            <div class="topbar-divider"></div>
+            <div class="topbar-company-info">
+                <span class="topbar-company-name" id="topbarCompanyName">บริษัท เอ็มเอเอ็ม ดีไซน์แอนด์เซอร์วิส จำกัด</span>
+                <span class="badge-advance">INTERNAL CRM</span>
+            </div>
+        </div>
+
+        <div class="nav-right">
+            <button class="icon-button" id="topbarNotificationBtn" title="การแจ้งเตือน">
+                <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+                <span class="notification-badge" id="topbarNotificationBadge" style="display: none;">0</span>
+            </button>
+
+            <button class="icon-button" id="topbarHelpBtn" title="ช่วยเหลือ / คู่มือ">
+                <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                </svg>
+            </button>
+
+            <div class="topbar-divider"></div>
+
+            <div class="user-profile-menu">
+                <button class="user-avatar-btn" id="userMenuBtn" type="button" aria-expanded="false" title="โปรไฟล์ผู้ใช้งาน">
+                    <img src="https://ui-avatars.com/api/?name=Itsarapong+Po&background=7D0A0A&color=fff&size=64" alt="User Avatar" class="user-avatar-img" id="topbarUserAvatar">
+                    <span class="user-display-name" id="topbarUserDisplayName">ผู้ใช้งาน</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none">
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                </button>
+                <div class="user-dropdown-menu" id="userDropdownContent">
+                    <div class="user-dropdown-header">
+                        <strong id="dropdownUserFullName">-</strong>
+                        <small id="dropdownUserEmail">-</small>
+                    </div>
+                    <a href="/settings/users.html" class="dropdown-item">
+                        <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                        <span>จัดการผู้ใช้งานและสิทธิ์</span>
+                    </a>
+                    <a href="#" class="dropdown-item" id="openCompanyInfoLink">
+                        <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect><line x1="9" y1="22" x2="9" y2="22.01"></line><line x1="15" y1="22" x2="15" y2="22.01"></line></svg>
+                        <span>ข้อมูลองค์กร (MAM DESIGN AND SERVICE)</span>
+                    </a>
+                    <div class="dropdown-divider"></div>
+                    <a href="/auth/login.html" class="dropdown-item text-danger" id="topbarLogoutBtn">
+                        <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                        <span>ออกจากระบบ (Logout)</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="app-layout">
+        <!-- Standard Sidebar Navigation -->
+        <aside class="sidebar-nav" id="sidebarNav">
+            <nav class="sidebar-menu">
+                <div class="menu-section-title">เมนูหลัก</div>
+                <a href="../dashboard/index.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <rect x="3" y="3" width="7" height="9"></rect>
+                        <rect x="14" y="3" width="7" height="5"></rect>
+                        <rect x="14" y="12" width="7" height="9"></rect>
+                        <rect x="3" y="16" width="7" height="5"></rect>
+                    </svg>
+                    <span>ภาพรวมธุรกิจ</span>
+                </a>
+
+                <div class="menu-dropdown-group" id="salesDropdownGroup">
+                    <button type="button" class="menu-dropdown-toggle" id="salesDropdownToggle">
+                        <div class="menu-toggle-content">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                            <span>เอกสารการขาย</span>
+                        </div>
+                        <svg class="dropdown-chevron" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="menu-dropdown-list">
+                        <a href="../documents/quotations.html" class="submenu-item"><span>• ใบเสนอราคา</span></a>
+                        <a href="../documents/billing-notes.html" class="submenu-item"><span>• ใบวางบิล</span></a>
+                        <a href="../documents/invoices.html" class="submenu-item"><span>• ใบกำกับภาษี</span></a>
+                        <a href="../documents/receipts.html" class="submenu-item"><span>• ใบเสร็จรับเงิน</span></a>
+                        <a href="../documents/cash-sales.html" class="submenu-item"><span>• ขายสด / บิลเงินสด</span></a>
+                    </div>
+                </div>
+
+                <div class="menu-dropdown-group" id="purchaseDropdownGroup">
+                    <button type="button" class="menu-dropdown-toggle" id="purchaseDropdownToggle">
+                        <div class="menu-toggle-content">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                                <circle cx="9" cy="21" r="1"></circle>
+                                <circle cx="20" cy="21" r="1"></circle>
+                                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                            </svg>
+                            <span>จัดซื้อ (Purchases)</span>
+                        </div>
+                        <svg class="dropdown-chevron" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="menu-dropdown-list">
+                        <a href="../documents/purchase-orders.html" class="submenu-item"><span>• ใบสั่งซื้อ (PO)</span></a>
+                        <a href="../expenses/expenses.html" class="submenu-item"><span>• ค่าใช้จ่าย (Expenses)</span></a>
+                        <a href="../expenses/payment-vouchers.html" class="submenu-item"><span>• ใบสำคัญจ่าย (PV)</span></a>
+                    </div>
+                </div>
+
+                <a href="../withholding-tax/withholding-tax.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                    </svg>
+                    <span>ภาษีหัก ณ ที่จ่าย (50 ทวิ)</span>
+                </a>
+
+                <div class="menu-dropdown-group" id="inventoryDropdownGroup">
+                    <button type="button" class="menu-dropdown-toggle" id="inventoryDropdownToggle">
+                        <div class="menu-toggle-content">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                            </svg>
+                            <span>สต็อกสินค้า (Inventory)</span>
+                        </div>
+                        <svg class="dropdown-chevron" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="menu-dropdown-list">
+                        <a href="../inventory/inventory.html" class="submenu-item"><span>• ขนม / โบว์ / ตะกร้า</span></a>
+                        <a href="../inventory/gift-sets.html" class="submenu-item"><span>• Gift Set ตามกระเช้า</span></a>
+                        <a href="../inventory/gift-set-builder.html" class="submenu-item"><span>• จัด Gift Set ใหม่</span></a>
+                        <a href="../inventory/gift-set-orders.html" class="submenu-item"><span>• ใบออเดอร์ &amp; รวมซื้อของ</span></a>
+                    </div>
+                </div>
+
+                <a href="../banking/index.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                        <line x1="2" y1="10" x2="22" y2="10"></line>
+                    </svg>
+                    <span>การเงิน / ธนาคาร</span>
+                </a>
+
+                <a href="/reports/index.html" class="menu-item active">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <line x1="18" y1="20" x2="18" y2="10"></line>
+                        <line x1="12" y1="20" x2="12" y2="4"></line>
+                        <line x1="6" y1="20" x2="6" y2="14"></line>
+                    </svg>
+                    <span>รายงานบัญชีและภาษี</span>
+                </a>
+
+                <div class="menu-dropdown-group" id="contactsDropdownGroup">
+                    <button type="button" class="menu-dropdown-toggle" id="contactsDropdownToggle">
+                        <div class="menu-toggle-content">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="9" cy="7" r="4"></circle>
+                                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            </svg>
+                            <span>ข้อมูลคู่ค้า (Contacts)</span>
+                        </div>
+                        <svg class="dropdown-chevron" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="menu-dropdown-list">
+                        <a href="../contacts/customers.html" class="submenu-item"><span>• ลูกค้า (Customers)</span></a>
+                        <a href="../contacts/vendors.html" class="submenu-item"><span>• ผู้ขาย / คู่ค้า (Vendors)</span></a>
+                    </div>
+                </div>
+
+                <div class="menu-section-title">การตั้งค่าระบบ</div>
+                <a href="../settings/users.html" class="menu-item">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="9" cy="7" r="4"></circle>
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                    </svg>
+                    <span>จัดการสิทธิ์ผู้ใช้งาน</span>
+                </a>
+            </nav>
+
+            <div style="margin-top: auto; padding: 14px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; margin: 16px 12px; font-size: 12px; color: #64748b;">
+                <div style="font-weight: 600; color: #1e293b; margin-bottom: 2px; display: flex; align-items: center; gap: 6px;">
+                    <span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #059669;"></span>
+                    MAM DESIGN &amp; SERVICE CRM
+                </div>
+                <div style="font-size: 11px;">ระบบบัญชีและภาษีภายในองค์กร</div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area (exact MAM dashboard-content shell) -->
+        <main class="dashboard-content">
+            <!-- Page Header -->
+            <div class="page-header reports-page-header">
+                <div>
+                    <h1 class="page-title">รายงานบัญชี ภาษี และปิดงวด</h1>
+                    <p class="page-subtitle">ศูนย์รวมรายงานสำหรับยื่นกรมสรรพากร (ภ.พ.30 / ภ.ง.ด.3-53), งบกำไรขาดทุน, อายุหนี้, ปิดงวดบัญชี และประวัติตรวจสอบ</p>
+                </div>
+                <div class="header-controls no-print">
+                    <button type="button" class="rep-btn rep-btn-outline" id="btnRefreshCurrent">
+                        <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none">
+                            <polyline points="23 4 23 10 17 10"></polyline>
+                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                        </svg>
+                        <span>รีเฟรชข้อมูล</span>
+                    </button>
+                    <button type="button" class="rep-btn rep-btn-primary" id="btnPrintReport">
+                        <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none">
+                            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                            <rect x="6" y="14" width="12" height="8"></rect>
+                        </svg>
+                        <span>พิมพ์รายงาน</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Alert Banner (Error / Feedback) -->
+            <div id="reportsAlert" class="rep-alert" style="display: none;"></div>
+
+            <!-- Navigation Tabs Bar (6 Clean Categorized Tabs) -->
+            <div class="rep-tabs-shell no-print" role="tablist">
+                <button type="button" class="rep-tab active" data-tab="vat">
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="9" y1="15" x2="15" y2="9"></line>
+                    </svg>
+                    <span>ภ.พ.30 (ภาษีซื้อ-ขาย)</span>
+                </button>
+                <button type="button" class="rep-tab" data-tab="wht">
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                    </svg>
+                    <span>ภ.ง.ด.3 / 53 (RD Prep)</span>
+                </button>
+                <button type="button" class="rep-tab" data-tab="pnl">
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
+                        <line x1="18" y1="20" x2="18" y2="10"></line>
+                        <line x1="12" y1="20" x2="12" y2="4"></line>
+                        <line x1="6" y1="20" x2="6" y2="14"></line>
+                    </svg>
+                    <span>งบกำไรขาดทุน (P&amp;L)</span>
+                </button>
+                <button type="button" class="rep-tab" data-tab="aging">
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <polyline points="12 6 12 12 16 14"></polyline>
+                    </svg>
+                    <span>อายุลูกหนี้ / เจ้าหนี้</span>
+                </button>
+                <button type="button" class="rep-tab" data-tab="periods">
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                    <span>ปิดงวดบัญชี</span>
+                </button>
+                <button type="button" class="rep-tab" data-tab="audit">
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
+                    <span>ประวัติการทำงาน (Audit)</span>
+                </button>
+                <button type="button" class="rep-tab" data-tab="ops">
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                    </svg>
+                    <span>สต็อก &amp; สุขภาพระบบ</span>
+                </button>
+            </div>
+
+            <!-- ==================== TAB 1: PP30 VAT ==================== -->
+            <section class="rep-panel active" id="panel-vat">
+                <div class="rep-toolbar no-print">
+                    <div class="rep-toolbar-left">
+                        <label class="rep-label" for="vatMonthInput">งวดภาษี:</label>
+                        <input type="month" id="vatMonthInput" class="rep-input">
+                        <button type="button" class="rep-btn rep-btn-primary" id="btnLoadVat">แสดงรายงาน</button>
+                    </div>
+                    <div class="rep-toolbar-right">
+                        <button type="button" class="rep-btn rep-btn-outline" id="btnExportVatSales">CSV ภาษีขาย</button>
+                        <button type="button" class="rep-btn rep-btn-outline" id="btnExportVatPurchase">CSV ภาษีซื้อ</button>
+                        <button type="button" class="rep-btn rep-btn-success" id="btnExportVatAll">Export ภ.พ.30 รวม</button>
+                    </div>
+                </div>
+
+                <div class="rep-kpi-grid rep-kpi-3" id="vatKpiGrid"></div>
+
+                <!-- Sub-tabs: Output VAT | Input VAT | Both -->
+                <div class="rep-subtabs no-print">
+                    <button type="button" class="rep-subtab active" data-vat-view="sales">รายงานภาษีขาย (Output VAT)</button>
+                    <button type="button" class="rep-subtab" data-vat-view="purchase">รายงานภาษีซื้อ (Input VAT)</button>
+                    <button type="button" class="rep-subtab" data-vat-view="both">แสดงทั้งภาษีขาย + ภาษีซื้อ</button>
+                </div>
+
+                <div class="rep-card" id="vatSalesCard">
+                    <div class="rep-card-header">
+                        <div>
+                            <h2 class="rep-card-title">รายงานภาษีขาย (Output VAT)</h2>
+                            <p class="rep-card-desc">รวมใบกำกับภาษี / ขายสด / ใบเพิ่มหนี้ และหักลบใบลดหนี้ (CN) อัตโนมัติ</p>
+                        </div>
+                        <span class="rep-count-pill" id="vatSalesCount">0 รายการ</span>
+                    </div>
+                    <div class="rep-table-wrap">
+                        <table class="rep-table">
+                            <thead>
+                                <tr>
+                                    <th>วันที่</th>
+                                    <th>เลขที่เอกสาร</th>
+                                    <th>ประเภท</th>
+                                    <th>ชื่อผู้ซื้อ / ลูกค้า</th>
+                                    <th>เลขผู้เสียภาษี</th>
+                                    <th class="num">มูลค่าก่อน VAT</th>
+                                    <th class="num">ภาษีขาย 7%</th>
+                                    <th class="num">ยอดรวม</th>
+                                </tr>
+                            </thead>
+                            <tbody id="vatSalesBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="rep-card" id="vatPurchaseCard" style="display: none;">
+                    <div class="rep-card-header">
+                        <div>
+                            <h2 class="rep-card-title">รายงานภาษีซื้อ (Input VAT — ภ.พ.30)</h2>
+                            <p class="rep-card-desc">ดึงจากรายการค่าใช้จ่ายที่มีภาษีซื้อ 7% (ไม่รวมร่างและยกเลิก)</p>
+                        </div>
+                        <span class="rep-count-pill" id="vatPurchaseCount">0 รายการ</span>
+                    </div>
+                    <div class="rep-table-wrap">
+                        <table class="rep-table">
+                            <thead>
+                                <tr>
+                                    <th>วันที่ใบกำกับ</th>
+                                    <th>เลขที่ใบกำกับภาษี</th>
+                                    <th>เลขที่ค่าใช้จ่าย</th>
+                                    <th>ผู้ขาย / ผู้ให้บริการ</th>
+                                    <th>เลขผู้เสียภาษี</th>
+                                    <th class="num">มูลค่าก่อน VAT</th>
+                                    <th class="num">ภาษีซื้อ 7%</th>
+                                    <th class="num">ยอดรวม</th>
+                                </tr>
+                            </thead>
+                            <tbody id="vatPurchaseBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 2: WHT PND 3 / 53 ==================== -->
+            <section class="rep-panel" id="panel-wht">
+                <div class="rep-toolbar no-print">
+                    <div class="rep-toolbar-left">
+                        <label class="rep-label" for="whtMonthInput">งวดภาษี:</label>
+                        <input type="month" id="whtMonthInput" class="rep-input">
+                        <select id="whtFormSelect" class="rep-select">
+                            <option value="ALL">ทุกแบบฟอร์ม</option>
+                            <option value="ภ.ง.ด.53">ภ.ง.ด.53 (นิติบุคคล)</option>
+                            <option value="ภ.ง.ด.3">ภ.ง.ด.3 (บุคคลธรรมดา)</option>
+                            <option value="ภ.ง.ด.1">ภ.ง.ด.1 (เงินเดือน/ค่าจ้าง)</option>
+                        </select>
+                        <button type="button" class="rep-btn rep-btn-primary" id="btnLoadWht">แสดงข้อมูล</button>
+                    </div>
+                    <div class="rep-toolbar-right">
+                        <button type="button" class="rep-btn rep-btn-outline" id="btnExportWhtCsv">Export Excel / CSV</button>
+                        <button type="button" class="rep-btn rep-btn-success" id="btnExportWhtRdPrep">Export ไฟล์ RD Prep (.txt)</button>
+                    </div>
+                </div>
+
+                <div class="rep-kpi-grid" id="whtKpiGrid"></div>
+
+                <div class="rep-card">
+                    <div class="rep-card-header">
+                        <div>
+                            <h2 class="rep-card-title">รายการหนังสือรับรองหัก ณ ที่จ่าย (50 ทวิ) สำหรับนำส่งสรรพากร</h2>
+                            <p class="rep-card-desc">ไฟล์ RD Prep (.txt) จัดรูปแบบคั่นด้วย Pipe (|) พร้อมวันที่ พ.ศ. นำเข้าโปรแกรม RD Prep ได้ทันที</p>
+                        </div>
+                        <span class="rep-count-pill" id="whtCount">0 ใบ</span>
+                    </div>
+                    <div class="rep-table-wrap">
+                        <table class="rep-table">
+                            <thead>
+                                <tr>
+                                    <th>วันที่จ่าย</th>
+                                    <th>เลขที่ 50 ทวิ</th>
+                                    <th>แบบฟอร์ม</th>
+                                    <th>ผู้ถูกหักภาษี</th>
+                                    <th>เลขผู้เสียภาษี</th>
+                                    <th>ประเภทเงินได้</th>
+                                    <th class="num">อัตรา</th>
+                                    <th class="num">ยอดเงินได้</th>
+                                    <th class="num">ภาษีนำส่ง</th>
+                                </tr>
+                            </thead>
+                            <tbody id="whtBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 3: P&L ==================== -->
+            <section class="rep-panel" id="panel-pnl">
+                <div class="rep-toolbar no-print">
+                    <div class="rep-toolbar-left">
+                        <div class="rep-quick-pills">
+                            <button type="button" class="rep-pill active" data-pnl-preset="this_month">เดือนนี้</button>
+                            <button type="button" class="rep-pill" data-pnl-preset="last_month">เดือนที่แล้ว</button>
+                            <button type="button" class="rep-pill" data-pnl-preset="this_quarter">ไตรมาสนี้</button>
+                            <button type="button" class="rep-pill" data-pnl-preset="this_year">ทั้งปีนี้</button>
+                        </div>
+                    </div>
+                    <div class="rep-toolbar-right">
+                        <input type="date" id="pnlFromInput" class="rep-input">
+                        <span class="rep-sep">ถึง</span>
+                        <input type="date" id="pnlToInput" class="rep-input">
+                        <button type="button" class="rep-btn rep-btn-primary" id="btnLoadPnl">คำนวณงบ</button>
+                    </div>
+                </div>
+
+                <div class="rep-kpi-grid rep-kpi-4" id="pnlKpiGrid"></div>
+
+                <div class="rep-grid-2">
+                    <div class="rep-card">
+                        <div class="rep-card-header">
+                            <div>
+                                <h2 class="rep-card-title">งบกำไรขาดทุนเบื้องต้น (เกณฑ์ก่อน VAT 7%)</h2>
+                                <p class="rep-card-desc">หักใบลดหนี้ (CN), ต้นทุนขาย (COGS) และค่าใช้จ่ายดำเนินงานก่อน VAT</p>
+                            </div>
+                        </div>
+                        <div class="rep-table-wrap">
+                            <table class="rep-table">
+                                <thead>
+                                    <tr>
+                                        <th>รายการบัญชี</th>
+                                        <th class="num">จำนวนเงิน (บาท)</th>
+                                        <th class="num">% ต่อรายได้</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pnlBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="rep-card">
+                        <div class="rep-card-header">
+                            <div>
+                                <h2 class="rep-card-title">สัดส่วนค่าใช้จ่ายแยกตามหมวดหมู่</h2>
+                                <p class="rep-card-desc">เรียงจากหมวดหมู่ที่ใช้จ่ายสูงสุดในช่วงเวลาที่เลือก</p>
+                            </div>
+                        </div>
+                        <div id="pnlExpenseBars" class="rep-bars-box"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 4: AR / AP AGING ==================== -->
+            <section class="rep-panel" id="panel-aging">
+                <div class="rep-toolbar no-print">
+                    <div class="rep-toolbar-left">
+                        <label class="rep-label" for="agingAsOfInput">คำนวณ ณ วันที่:</label>
+                        <input type="date" id="agingAsOfInput" class="rep-input">
+                        <button type="button" class="rep-btn rep-btn-primary" id="btnLoadAging">คำนวณอายุหนี้</button>
+                    </div>
+                    <div class="rep-toolbar-right">
+                        <button type="button" class="rep-btn rep-btn-outline" id="btnExportArAging">CSV ลูกหนี้ (AR)</button>
+                        <button type="button" class="rep-btn rep-btn-outline" id="btnExportApAging">CSV เจ้าหนี้ (AP)</button>
+                    </div>
+                </div>
+
+                <div class="rep-kpi-grid rep-kpi-4" id="agingKpiGrid"></div>
+
+                <div class="rep-subtabs no-print">
+                    <button type="button" class="rep-subtab active" data-aging-view="ar">ลูกหนี้การค้าค้างรับ (AR Aging)</button>
+                    <button type="button" class="rep-subtab" data-aging-view="ap">เจ้าหนี้การค้าค้างจ่าย (AP Aging)</button>
+                </div>
+
+                <div class="rep-card" id="arAgingCard">
+                    <div class="rep-card-header">
+                        <div>
+                            <h2 class="rep-card-title">อายุลูกหนี้การค้าค้างรับ (Accounts Receivable Aging)</h2>
+                            <p class="rep-card-desc">รวมยอดใบแจ้งหนี้ / ใบกำกับภาษี / ใบเพิ่มหนี้ที่ยังรับชำระไม่ครบ</p>
+                        </div>
+                    </div>
+                    <div class="rep-table-wrap">
+                        <table class="rep-table">
+                            <thead>
+                                <tr>
+                                    <th>ลูกค้า</th>
+                                    <th class="num">จำนวนบิล</th>
+                                    <th class="num">ยังไม่ครบกำหนด</th>
+                                    <th class="num">1-30 วัน</th>
+                                    <th class="num">31-60 วัน</th>
+                                    <th class="num">61-90 วัน</th>
+                                    <th class="num">เกิน 90 วัน</th>
+                                    <th class="num">รวมค้างรับ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="arAgingBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="rep-card" id="apAgingCard" style="display: none;">
+                    <div class="rep-card-header">
+                        <div>
+                            <h2 class="rep-card-title">อายุเจ้าหนี้การค้าค้างจ่าย (Accounts Payable Aging)</h2>
+                            <p class="rep-card-desc">รวมรายการค่าใช้จ่ายที่ยังไม่ได้ชำระเงินหรือชำระบางส่วน</p>
+                        </div>
+                    </div>
+                    <div class="rep-table-wrap">
+                        <table class="rep-table">
+                            <thead>
+                                <tr>
+                                    <th>ผู้จำหน่าย / คู่ค้า</th>
+                                    <th class="num">จำนวนบิล</th>
+                                    <th class="num">ยังไม่ครบกำหนด</th>
+                                    <th class="num">1-30 วัน</th>
+                                    <th class="num">31-60 วัน</th>
+                                    <th class="num">61-90 วัน</th>
+                                    <th class="num">เกิน 90 วัน</th>
+                                    <th class="num">รวมค้างจ่าย</th>
+                                </tr>
+                            </thead>
+                            <tbody id="apAgingBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 5: ACCOUNTING PERIOD LOCK ==================== -->
+            <section class="rep-panel" id="panel-periods">
+                <div class="rep-info-banner">
+                    <strong>หลักการปิดงวดบัญชี (Period Lock):</strong> เมื่อยื่นแบบภาษี ภ.พ.30 / ภ.ง.ด. ประจำเดือนเรียบร้อยแล้ว ควรกดปิดงวดเพื่อป้องกันไม่ให้พนักงานแก้ไข ยกเลิก หรือลงรายการรับ-จ่ายย้อนหลัง (ระบบจะล็อกด้วย HTTP 423) หากจำเป็นต้องแก้ไข เฉพาะ <strong>เจ้าของกิจการ (Admin)</strong> เท่านั้นที่ปลดล็อกได้พร้อมระบุเหตุผล
+                </div>
+
+                <div class="rep-toolbar no-print">
+                    <div class="rep-toolbar-left">
+                        <label class="rep-label" for="lockPeriodInput">เลือกงวดที่ต้องการปิด:</label>
+                        <input type="month" id="lockPeriodInput" class="rep-input">
+                        <input type="text" id="lockNotesInput" class="rep-input rep-input-wide" placeholder="หมายเหตุ เช่น ยื่น ภ.พ.30 และ ภ.ง.ด.53 เรียบร้อยแล้ว">
+                    </div>
+                    <div class="rep-toolbar-right">
+                        <button type="button" class="rep-btn rep-btn-danger" id="btnLockPeriod">ปิดงวดบัญชีนี้</button>
+                    </div>
+                </div>
+
+                <div class="rep-card">
+                    <div class="rep-card-header">
+                        <div>
+                            <h2 class="rep-card-title">สถานะงวดบัญชี 12 เดือนย้อนหลัง</h2>
+                            <p class="rep-card-desc">ตรวจสอบและจัดการสถานะการเปิด-ปิดงวดรายเดือน</p>
+                        </div>
+                    </div>
+                    <div class="rep-table-wrap">
+                        <table class="rep-table">
+                            <thead>
+                                <tr>
+                                    <th>งวดบัญชี</th>
+                                    <th>สถานะ</th>
+                                    <th>ผู้ปิดงวด</th>
+                                    <th>วันเวลาที่ปิดงวด</th>
+                                    <th>หมายเหตุ / เหตุผลล่าสุด</th>
+                                    <th class="no-print">ดำเนินการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="periodsBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 6: SYSTEM AUDIT LOG ==================== -->
+            <section class="rep-panel" id="panel-audit">
+                <div class="rep-toolbar no-print">
+                    <div class="rep-toolbar-left">
+                        <select id="auditEntitySelect" class="rep-select">
+                            <option value="ALL">ทุกหมวดหมู่</option>
+                            <option value="ACCOUNTING_PERIOD">ปิด/เปิดงวดบัญชี</option>
+                            <option value="DOCUMENT">เอกสารซื้อ-ขาย</option>
+                            <option value="EXPENSE">ค่าใช้จ่าย</option>
+                            <option value="WITHHOLDING_TAX">หัก ณ ที่จ่าย</option>
+                            <option value="PAYMENT_VOUCHER">ใบสำคัญจ่าย</option>
+                            <option value="BANKING">การเงิน / ธนาคาร</option>
+                            <option value="USER">ผู้ใช้งานและสิทธิ์</option>
+                            <option value="COMPANY">ข้อมูลบริษัท</option>
+                        </select>
+                        <input type="text" id="auditSearchInput" class="rep-input rep-input-wide" placeholder="ค้นหาชื่อคนทำ / เลขที่เอกสาร / รายละเอียด...">
+                        <button type="button" class="rep-btn rep-btn-primary" id="btnLoadAudit">ค้นหาประวัติ</button>
+                    </div>
+                    <div class="rep-toolbar-right">
+                        <span class="rep-count-pill" id="auditCount">0 รายการ</span>
+                    </div>
+                </div>
+
+                <div class="rep-card">
+                    <div class="rep-card-header">
+                        <div>
+                            <h2 class="rep-card-title">ศูนย์รวมประวัติการทำงาน (System Audit Trail)</h2>
+                            <p class="rep-card-desc">บันทึกการเปลี่ยนแปลงสำคัญพร้อมชื่อผู้ใช้ บทบาท และเวลาที่ทำรายการ</p>
+                        </div>
+                    </div>
+                    <div class="rep-table-wrap">
+                        <table class="rep-table">
+                            <thead>
+                                <tr>
+                                    <th>วันเวลา</th>
+                                    <th>ผู้ทำรายการ</th>
+                                    <th>บทบาท</th>
+                                    <th>การกระทำ</th>
+                                    <th>หมวดหมู่</th>
+                                    <th>อ้างอิง</th>
+                                    <th>รายละเอียด</th>
+                                </tr>
+                            </thead>
+                            <tbody id="auditBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 7: STOCK CARD & OPS HEALTH & EMAIL QUEUE ==================== -->
+            <section class="rep-panel" id="panel-ops">
+                <div class="rep-subtabs no-print">
+                    <button type="button" class="rep-subtab active" data-ops-view="health">สุขภาพระบบ &amp; Watchdog</button>
+                    <button type="button" class="rep-subtab" data-ops-view="stockcard">บัตรคุมสต็อก (Stock Card CSV)</button>
+                    <button type="button" class="rep-subtab" data-ops-view="emailqueue">คิวอีเมล &amp; PDPA Unsubscribe</button>
+                </div>
+
+                <!-- Sub 1: Ops Health -->
+                <div id="opsHealthView">
+                    <div class="rep-toolbar no-print">
+                        <div class="rep-toolbar-left">
+                            <span class="rep-label">ตรวจสอบฐานข้อมูล MinIO พื้นที่สำรองข้อมูล Shopee Token และแจ้งเตือนเข้า LINE Admin</span>
+                        </div>
+                        <div class="rep-toolbar-right">
+                            <button type="button" class="rep-btn rep-btn-outline" id="btnReloadOpsHealth">ตรวจสถานะใหม่</button>
+                            <button type="button" class="rep-btn rep-btn-primary" id="btnRunWatchdog">รัน Watchdog + แจ้ง LINE Admin</button>
+                        </div>
+                    </div>
+                    <div class="rep-kpi-grid rep-kpi-4" id="opsHealthKpiGrid"></div>
+                    <div class="rep-card">
+                        <div class="rep-card-header">
+                            <div>
+                                <h2 class="rep-card-title">รายการแจ้งเตือนจากระบบเฝ้าระวัง (Watchdog Alerts)</h2>
+                                <p class="rep-card-desc">ตรวจสอบ Shopee Token ใกล้หมดอายุ, สินค้าต่ำกว่าจุดสั่งซื้อ, ลูกหนี้เกินกำหนด และคิวอีเมลล้มเหลว</p>
+                            </div>
+                        </div>
+                        <div id="opsAlertsBox" class="rep-bars-box"></div>
+                    </div>
+                </div>
+
+                <!-- Sub 2: Stock Card -->
+                <div id="opsStockCardView" style="display: none;">
+                    <div class="rep-toolbar no-print">
+                        <div class="rep-toolbar-left">
+                            <label class="rep-label" for="stockCardMonthInput">งวดเดือน:</label>
+                            <input type="month" id="stockCardMonthInput" class="rep-input">
+                            <input type="text" id="stockCardSearchInput" class="rep-input" placeholder="ค้นหา SKU / ชื่อสินค้า / เลขเอกสาร">
+                            <button type="button" class="rep-btn rep-btn-primary" id="btnLoadStockCard">ดึงบัตรคุมสต็อก</button>
+                        </div>
+                        <div class="rep-toolbar-right">
+                            <button type="button" class="rep-btn rep-btn-success" id="btnExportStockCard">Export Stock Card (CSV)</button>
+                        </div>
+                    </div>
+                    <div class="rep-kpi-grid rep-kpi-4" id="stockCardKpiGrid"></div>
+                    <div class="rep-card">
+                        <div class="rep-card-header">
+                            <div>
+                                <h2 class="rep-card-title">ประวัติความเคลื่อนไหวสต็อกสินค้า (Stock Card)</h2>
+                                <p class="rep-card-desc">ใช้ประกอบการตรวจนับสต็อกและส่งผู้สอบบัญชี</p>
+                            </div>
+                            <span class="rep-count-pill" id="stockCardCount">0 รายการ</span>
+                        </div>
+                        <div class="rep-table-wrap">
+                            <table class="rep-table">
+                                <thead>
+                                    <tr>
+                                        <th>วันเวลา</th>
+                                        <th>SKU</th>
+                                        <th>สินค้า</th>
+                                        <th>ประเภท</th>
+                                        <th class="num">เปลี่ยนแปลง</th>
+                                        <th class="num">คงเหลือ</th>
+                                        <th class="num">ต้นทุน/หน่วย</th>
+                                        <th>เอกสารอ้างอิง</th>
+                                        <th>ผู้ทำรายการ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="stockCardBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sub 3: Email Queue & PDPA Unsubscribe -->
+                <div id="opsEmailQueueView" style="display: none;">
+                    <div class="rep-toolbar no-print">
+                        <div class="rep-toolbar-left">
+                            <span class="rep-label" id="emailProviderLabel">ผู้ให้บริการส่งอีเมล: -</span>
+                        </div>
+                        <div class="rep-toolbar-right">
+                            <button type="button" class="rep-btn rep-btn-outline" id="btnReloadEmailQueue">รีเฟรชคิว</button>
+                            <button type="button" class="rep-btn rep-btn-success" id="btnProcessEmailQueue">ประมวลผลคิวทันที</button>
+                        </div>
+                    </div>
+                    <div class="rep-kpi-grid rep-kpi-4" id="emailQueueKpiGrid"></div>
+                    <div class="rep-card">
+                        <div class="rep-card-header">
+                            <div>
+                                <h2 class="rep-card-title">รายการคิวส่งอีเมลล่าสุด (Email Queue &amp; Retry)</h2>
+                                <p class="rep-card-desc">ระบบจะส่งอัตโนมัติทุก 30 วินาที และข้ามรายชื่อที่ขอยกเลิกตาม PDPA อัตโนมัติ</p>
+                            </div>
+                        </div>
+                        <div class="rep-table-wrap">
+                            <table class="rep-table">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>แคมเปญ</th>
+                                        <th>ผู้รับ</th>
+                                        <th>หัวข้อ</th>
+                                        <th>สถานะ</th>
+                                        <th class="num">ลองส่ง</th>
+                                        <th>ผู้ให้บริการ</th>
+                                        <th>หมายเหตุ / ข้อผิดพลาด</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="emailQueueBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Scripts -->
+    <script src="../assets/js/auth-guard.js?v=6"></script>
+    <script src="../assets/js/theme-manager.js?v=5"></script>
+    <script src="../assets/js/global-navbar.js?v=5"></script>
+    <script src="../assets/js/reports.js?v=2"></script>
+</body>
+</html>

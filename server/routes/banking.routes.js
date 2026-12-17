@@ -7,6 +7,18 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const {
+    getBangkokDateString,
+    getBangkokTimeString,
+    getBangkokYearMonth,
+    getBangkokPeriodYm,
+    getBangkokYear,
+    getBangkokMonth
+} = require('../utils/datetime');
+const { assertPeriodOpen } = require('../services/accounting-period.service');
+const { recordSystemAudit } = require('../services/audit.service');
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 // รายการธนาคารในประเทศไทยที่รองรับ พร้อมรหัสสีและชื่อ
 const SUPPORTED_BANKS = [
@@ -30,8 +42,7 @@ router.get('/banks', (req, res) => {
 // 2. ดึงข้อมูลสรุป KPI การเงินรวม (Total Liquidity, Month Inflow, Month Outflow, Unreconciled Count)
 router.get('/summary', async (req, res) => {
     try {
-        const now = new Date();
-        const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const curYm = getBangkokYearMonth();
 
         // ยอดคงเหลือรวมทุกบัญชีที่ยังใช้งาน
         const balRow = await db.getAsync(`
@@ -169,10 +180,14 @@ router.post('/accounts', async (req, res) => {
             await db.runAsync(`UPDATE bank_accounts SET is_default = 0 WHERE company_id = 1`);
         }
 
-        // Gen account_code
-        const countRow = await db.getAsync(`SELECT COUNT(*) as count FROM bank_accounts WHERE bank_code = ?`, [resolvedBankCode]);
-        const seq = (Number(countRow?.count) || 0) + 1;
-        const account_code = `ACC-${resolvedBankCode}-${String(seq).padStart(2, '0')}`;
+        // Gen account_code แบบไม่ชนซ้ำเมื่อมีการลบบัญชีเดิม
+        const codePrefix = `ACC-${resolvedBankCode}-`;
+        const maxCodeRow = await db.getAsync(
+            `SELECT MAX(CAST(substr(account_code, ?) AS INTEGER)) as max_seq FROM bank_accounts WHERE account_code LIKE ?`,
+            [codePrefix.length + 1, `${codePrefix}%`]
+        );
+        const seq = (Number(maxCodeRow?.max_seq) || 0) + 1;
+        const account_code = `${codePrefix}${String(seq).padStart(2, '0')}`;
 
         const bankMeta = SUPPORTED_BANKS.find(b => b.code === resolvedBankCode);
         const cardColor = color || bankMeta?.color || '#334155';
@@ -193,15 +208,16 @@ router.post('/accounts', async (req, res) => {
 
         // ถ้ามียอดยกมาเริ่มต้น ให้บันทึก Transaction
         if (openBal > 0 && newId) {
-            const today = new Date().toISOString().split('T')[0];
-            const nowTime = new Date().toTimeString().split(' ')[0].substring(0, 5);
+            const today = getBangkokDateString();
+            const nowTime = getBangkokTimeString();
+            const actorName = req.user?.name || req.user?.username || 'Admin';
             await db.runAsync(`
                 INSERT INTO bank_transactions (
                     company_id, account_id, transaction_date, transaction_time, 
                     type, amount, balance_after, channel, description, 
                     is_reconciled, reconciled_at, created_by
-                ) VALUES (1, ?, ?, ?, 'ADJUST', ?, ?, 'TRANSFER', 'ยอดยกมาเริ่มต้นเปิดบัญชี', 1, CURRENT_TIMESTAMP, 'Admin')
-            `, [newId, today, nowTime, openBal, openBal]);
+                ) VALUES (1, ?, ?, ?, 'ADJUST', ?, ?, 'TRANSFER', 'ยอดยกมาเริ่มต้นเปิดบัญชี', 1, CURRENT_TIMESTAMP, ?)
+            `, [newId, today, nowTime, openBal, openBal, actorName]);
         }
 
         res.status(201).json({
@@ -325,10 +341,11 @@ router.get('/transactions', async (req, res) => {
             params.push(parseInt(is_reconciled, 10));
         }
 
-        const now = new Date();
-        const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-        const prevYm = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+        const curYear = getBangkokYear();
+        const curMonthNum = getBangkokMonth();
+        const curYm = `${curYear}-${String(curMonthNum).padStart(2, '0')}`;
+        const prevDate = new Date(Date.UTC(curYear, curMonthNum - 2, 1));
+        const prevYm = `${prevDate.getUTCFullYear()}-${String(prevDate.getUTCMonth() + 1).padStart(2, '0')}`;
 
         if (period === 'this_month') {
             whereClauses.push("substr(t.transaction_date, 1, 7) = ?");
@@ -338,7 +355,7 @@ router.get('/transactions', async (req, res) => {
             params.push(prevYm);
         } else if (period === 'this_year') {
             whereClauses.push("substr(t.transaction_date, 1, 4) = ?");
-            params.push(String(now.getFullYear()));
+            params.push(String(curYear));
         }
 
         if (search && search.trim()) {
@@ -381,7 +398,7 @@ router.get('/transactions', async (req, res) => {
     }
 });
 
-// 9. บันทึกรายการเงินเข้า/ออก ด้วยตนเอง (Manual Transaction)
+// 9. บันทึกรายการเงินเข้า/ออก ด้วยตนเอง (Manual Transaction — Wrapped in DB Transaction + Row Lock)
 router.post('/transactions', async (req, res) => {
     try {
         const {
@@ -405,60 +422,86 @@ router.post('/transactions', async (req, res) => {
             return res.status(400).json({ error: 'กรุณากรอกข้อมูลที่จำเป็น: บัญชี, วันที่, ประเภท, และจำนวนเงิน' });
         }
 
-        const amt = parseFloat(amount);
-        const feeAmt = parseFloat(fee) || 0;
+        const amt = round2(amount);
+        const feeAmt = round2(fee);
         if (isNaN(amt) || (normalizedType === 'ADJUST' ? amt < 0 : amt <= 0)) {
             return res.status(400).json({ error: normalizedType === 'ADJUST' ? 'จำนวนเงินต้องไม่ติดลบ' : 'จำนวนเงินต้องมากกว่า 0' });
         }
 
-        const acc = await db.getAsync(`SELECT * FROM bank_accounts WHERE id = ?`, [account_id]);
-        if (!acc) return res.status(404).json({ error: 'ไม่พบบัญชีธนาคารนี้' });
+        const actorName = req.user?.name || req.user?.username || 'Admin';
+        const timeStr = transaction_time || getBangkokTimeString();
 
-        let newBalance = parseFloat(acc.current_balance);
-        if (normalizedType === 'INCOME') {
-            newBalance += amt;
-        } else if (normalizedType === 'EXPENSE') {
-            newBalance -= (amt + feeAmt);
-        } else if (normalizedType === 'ADJUST') {
-            newBalance = amt; // ตั้งยอดใหม่ตรงๆ (อนุญาต 0 บาทได้)
-        }
+        await assertPeriodOpen(transaction_date, 'บันทึกรายการเดินบัญชีธนาคาร');
 
-        // อัปเดตยอดคงเหลือในบัญชี
-        await db.runAsync(`
-            UPDATE bank_accounts 
-            SET current_balance = ?, updated_at = CURRENT_TIMESTAMP 
-            WHERE id = ?
-        `, [newBalance, account_id]);
+        const txResult = await db.withTransaction(async () => {
+            const acc = await db.getAsync(`SELECT * FROM bank_accounts WHERE id = ?${db.lockClause()}`, [account_id]);
+            if (!acc) {
+                const err = new Error('ไม่พบบัญชีธนาคารนี้');
+                err.statusCode = 404;
+                throw err;
+            }
 
-        const timeStr = transaction_time || new Date().toTimeString().split(' ')[0].substring(0, 5);
+            let newBalance = round2(acc.current_balance);
+            if (normalizedType === 'INCOME') {
+                newBalance = round2(newBalance + amt - feeAmt);
+            } else if (normalizedType === 'EXPENSE') {
+                newBalance = round2(newBalance - (amt + feeAmt));
+            } else if (normalizedType === 'ADJUST') {
+                newBalance = amt; // ตั้งยอดใหม่ตรงๆ (อนุญาต 0 บาทได้)
+            } else {
+                const err = new Error('ประเภทรายการไม่ถูกต้อง');
+                err.statusCode = 400;
+                throw err;
+            }
 
-        const insertRes = await db.runAsync(`
-            INSERT INTO bank_transactions (
-                company_id, account_id, transaction_date, transaction_time,
-                type, amount, fee, balance_after, channel,
-                ref_doc_type, ref_number, payer_payee_name,
-                description, slip_url, is_reconciled, created_by
-            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, 'MANUAL', ?, ?, ?, ?, 0, 'Admin')
-        `, [
-            account_id, transaction_date, timeStr,
-            normalizedType, amt, feeAmt, newBalance, channel,
-            ref_number || null, payer_payee_name || null,
-            description || (normalizedType === 'INCOME' ? 'รับเงินเข้า' : (normalizedType === 'ADJUST' ? 'ปรับปรุงยอดคงเหลือ' : 'จ่ายเงินออก')),
-            slip_url || null
-        ]);
+            await db.runAsync(`
+                UPDATE bank_accounts
+                SET current_balance = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            `, [newBalance, account_id]);
+
+            const insertRes = await db.runAsync(`
+                INSERT INTO bank_transactions (
+                    company_id, account_id, transaction_date, transaction_time,
+                    type, amount, fee, balance_after, channel,
+                    ref_doc_type, ref_number, payer_payee_name,
+                    description, slip_url, is_reconciled, created_by
+                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, 'MANUAL', ?, ?, ?, ?, 0, ?)
+            `, [
+                account_id, transaction_date, timeStr,
+                normalizedType, amt, feeAmt, newBalance, channel,
+                ref_number || null, payer_payee_name || null,
+                description || (normalizedType === 'INCOME' ? 'รับเงินเข้า' : (normalizedType === 'ADJUST' ? 'ปรับปรุงยอดคงเหลือ' : 'จ่ายเงินออก')),
+                slip_url || null,
+                actorName
+            ]);
+
+            return { id: insertRes?.lastID, newBalance };
+        });
+
+        await recordSystemAudit({
+            req,
+            action: `BANK_${normalizedType}`,
+            entityType: 'BANKING',
+            entityId: txResult.id,
+            entityRef: ref_number || `ACC-${account_id}`,
+            summary: `บันทึกรายการบัญชี (${normalizedType}) ยอด ฿${amt.toLocaleString('th-TH', { minimumFractionDigits: 2 })} คงเหลือ ฿${txResult.newBalance.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`,
+            details: { account_id, type: normalizedType, amount: amt, fee: feeAmt, new_balance: txResult.newBalance }
+        });
 
         res.status(201).json({
             message: 'บันทึกรายการสำเร็จ',
-            id: insertRes?.lastID,
-            new_balance: newBalance
+            id: txResult.id,
+            new_balance: txResult.newBalance
         });
     } catch (err) {
-        console.error('Error creating manual transaction:', err);
-        res.status(500).json({ error: err.message });
+        const status = err.statusCode || 500;
+        if (status >= 500) console.error('Error creating manual transaction:', err);
+        res.status(status).json({ error: err.message });
     }
 });
 
-// 10. โอนเงินระหว่างบัญชีภายใน (Internal Transfer)
+// 10. โอนเงินระหว่างบัญชีภายใน (Internal Transfer — Atomic Transaction + Deadlock-Free Row Locking)
 router.post('/transfers', async (req, res) => {
     try {
         const {
@@ -476,94 +519,130 @@ router.post('/transfers', async (req, res) => {
             return res.status(400).json({ error: 'กรุณาระบุบัญชีต้นทาง, บัญชีปลายทาง และจำนวนเงิน' });
         }
 
-        if (parseInt(from_account_id, 10) === parseInt(to_account_id, 10)) {
+        const fromId = parseInt(from_account_id, 10);
+        const toId = parseInt(to_account_id, 10);
+        if (fromId === toId) {
             return res.status(400).json({ error: 'บัญชีต้นทางและบัญชีปลายทางต้องเป็นคนละบัญชีกัน' });
         }
 
-        const amt = parseFloat(amount);
-        const feeAmt = parseFloat(fee) || 0;
+        const amt = round2(amount);
+        const feeAmt = round2(fee);
         if (isNaN(amt) || amt <= 0) {
             return res.status(400).json({ error: 'จำนวนเงินโอนต้องมากกว่า 0' });
         }
-
-        const fromAcc = await db.getAsync(`SELECT * FROM bank_accounts WHERE id = ?`, [from_account_id]);
-        const toAcc = await db.getAsync(`SELECT * FROM bank_accounts WHERE id = ?`, [to_account_id]);
-
-        if (!fromAcc || !toAcc) {
-            return res.status(404).json({ error: 'ไม่พบบัญชีต้นทางหรือปลายทาง' });
+        if (feeAmt < 0) {
+            return res.status(400).json({ error: 'ค่าธรรมเนียมต้องไม่ติดลบ' });
         }
 
-        const totalDeduct = amt + feeAmt;
-        if (parseFloat(fromAcc.current_balance) < totalDeduct) {
-            return res.status(400).json({
-                error: `ยอดเงินในบัญชีต้นทางไม่พอ (มี ฿${parseFloat(fromAcc.current_balance).toLocaleString('th-TH', { minimumFractionDigits: 2 })} แต่ต้องการโอนรวมค่าธรรมเนียม ฿${totalDeduct.toLocaleString('th-TH', { minimumFractionDigits: 2 })})`
-            });
-        }
+        const actorName = req.user?.name || req.user?.username || 'Admin';
+        const tDate = transfer_date || getBangkokDateString();
+        const tTime = transfer_time || getBangkokTimeString();
+        const curYmStr = getBangkokPeriodYm(tDate);
 
-        // รันเลขที่การโอน TR-YYYYMM-XXXX
-        const now = new Date();
-        const curYmStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const countRow = await db.getAsync(`
-            SELECT COUNT(*) as count 
-            FROM internal_transfers 
-            WHERE transfer_number LIKE ?
-        `, [`TR-${curYmStr}%`]);
-        const seq = (Number(countRow?.count) || 0) + 1;
-        const transfer_number = `TR-${curYmStr}-${String(seq).padStart(4, '0')}`;
+        await assertPeriodOpen(tDate, 'โอนเงินระหว่างบัญชี');
 
-        const tDate = transfer_date || now.toISOString().split('T')[0];
-        const tTime = transfer_time || now.toTimeString().split(' ')[0].substring(0, 5);
+        const result = await db.withTransaction(async () => {
+            // ล็อกบัญชีทั้ง 2 ฝั่งตามลำดับ ID น้อยไปมากเพื่อป้องกัน Deadlock
+            const [firstId, secondId] = fromId < toId ? [fromId, toId] : [toId, fromId];
+            const firstAcc = await db.getAsync(`SELECT * FROM bank_accounts WHERE id = ?${db.lockClause()}`, [firstId]);
+            const secondAcc = await db.getAsync(`SELECT * FROM bank_accounts WHERE id = ?${db.lockClause()}`, [secondId]);
 
-        const newFromBal = parseFloat(fromAcc.current_balance) - totalDeduct;
-        const newToBal = parseFloat(toAcc.current_balance) + amt;
+            const fromAcc = fromId === firstId ? firstAcc : secondAcc;
+            const toAcc = toId === firstId ? firstAcc : secondAcc;
 
-        // บันทึก Internal Transfer
-        await db.runAsync(`
-            INSERT INTO internal_transfers (
-                company_id, transfer_number, from_account_id, to_account_id,
-                amount, fee, transfer_date, transfer_time, slip_url, note, created_by
-            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Admin')
-        `, [transfer_number, from_account_id, to_account_id, amt, feeAmt, tDate, tTime, slip_url || null, note || null]);
+            if (!fromAcc || !toAcc) {
+                const err = new Error('ไม่พบบัญชีต้นทางหรือปลายทาง');
+                err.statusCode = 404;
+                throw err;
+            }
 
-        // อัปเดตยอดทั้งสองบัญชี
-        await db.runAsync(`UPDATE bank_accounts SET current_balance = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [newFromBal, from_account_id]);
-        await db.runAsync(`UPDATE bank_accounts SET current_balance = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [newToBal, to_account_id]);
+            const totalDeduct = round2(amt + feeAmt);
+            const fromCurBal = round2(fromAcc.current_balance);
+            if (fromCurBal < totalDeduct) {
+                const err = new Error(
+                    `ยอดเงินในบัญชีต้นทางไม่พอ (มี ฿${fromCurBal.toLocaleString('th-TH', { minimumFractionDigits: 2 })} แต่ต้องการโอนรวมค่าธรรมเนียม ฿${totalDeduct.toLocaleString('th-TH', { minimumFractionDigits: 2 })})`
+                );
+                err.statusCode = 400;
+                throw err;
+            }
 
-        // บันทึก Transaction เงินออก (TRANSFER_OUT)
-        await db.runAsync(`
-            INSERT INTO bank_transactions (
-                company_id, account_id, transaction_date, transaction_time,
-                type, amount, fee, balance_after, channel,
-                ref_doc_type, ref_number, description, slip_url, is_reconciled, created_by
-            ) VALUES (1, ?, ?, ?, 'TRANSFER_OUT', ?, ?, ?, 'TRANSFER', 'TRANSFER', ?, ?, ?, 1, 'Admin')
-        `, [
-            from_account_id, tDate, tTime, amt, feeAmt, newFromBal,
-            transfer_number, `โอนเงินไปยัง ${toAcc.account_name}${feeAmt > 0 ? ` (ค่าธรรมเนียม ฿${feeAmt.toFixed(2)})` : ''}`,
-            slip_url || null
-        ]);
+            // รันเลขที่การโอน TR-YYYYMM-XXXX แบบ Concurrency-Safe ผ่าน document_sequences
+            const prefix = `TR-${curYmStr}-`;
+            const maxRow = await db.getAsync(
+                `SELECT MAX(CAST(substr(transfer_number, ?) AS INTEGER)) AS mx FROM internal_transfers WHERE transfer_number LIKE ?`,
+                [prefix.length + 1, `${prefix}%`]
+            );
+            const existingMax = Number(maxRow?.mx) || 0;
+            await db.runAsync(`
+                INSERT INTO document_sequences (company_id, doc_type, period, last_no)
+                VALUES (1, 'INTERNAL_TRANSFER', ?, ?)
+                ON CONFLICT(company_id, doc_type, period)
+                DO UPDATE SET last_no = MAX(last_no + 1, excluded.last_no), updated_at = CURRENT_TIMESTAMP
+            `, [curYmStr, existingMax + 1]);
+            const seqRow = await db.getAsync(
+                `SELECT last_no FROM document_sequences WHERE company_id = 1 AND doc_type = 'INTERNAL_TRANSFER' AND period = ?`,
+                [curYmStr]
+            );
+            const seq = seqRow ? seqRow.last_no : (existingMax + 1);
+            const transfer_number = `${prefix}${String(seq).padStart(4, '0')}`;
 
-        // บันทึก Transaction เงินเข้า (TRANSFER_IN)
-        await db.runAsync(`
-            INSERT INTO bank_transactions (
-                company_id, account_id, transaction_date, transaction_time,
-                type, amount, fee, balance_after, channel,
-                ref_doc_type, ref_number, description, slip_url, is_reconciled, created_by
-            ) VALUES (1, ?, ?, ?, 'TRANSFER_IN', ?, 0, ?, 'TRANSFER', 'TRANSFER', ?, ?, ?, 1, 'Admin')
-        `, [
-            to_account_id, tDate, tTime, amt, newToBal,
-            transfer_number, `รับโอนเงินจาก ${fromAcc.account_name}`,
-            slip_url || null
-        ]);
+            const newFromBal = round2(fromCurBal - totalDeduct);
+            const newToBal = round2(round2(toAcc.current_balance) + amt);
+
+            await db.runAsync(`
+                INSERT INTO internal_transfers (
+                    company_id, transfer_number, from_account_id, to_account_id,
+                    amount, fee, transfer_date, transfer_time, slip_url, note, created_by
+                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `, [transfer_number, fromId, toId, amt, feeAmt, tDate, tTime, slip_url || null, note || null, actorName]);
+
+            await db.runAsync(`UPDATE bank_accounts SET current_balance = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [newFromBal, fromId]);
+            await db.runAsync(`UPDATE bank_accounts SET current_balance = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [newToBal, toId]);
+
+            await db.runAsync(`
+                INSERT INTO bank_transactions (
+                    company_id, account_id, transaction_date, transaction_time,
+                    type, amount, fee, balance_after, channel,
+                    ref_doc_type, ref_number, description, slip_url, is_reconciled, created_by
+                ) VALUES (1, ?, ?, ?, 'TRANSFER_OUT', ?, ?, ?, 'TRANSFER', 'TRANSFER', ?, ?, ?, 1, ?)
+            `, [
+                fromId, tDate, tTime, amt, feeAmt, newFromBal,
+                transfer_number, `โอนเงินไปยัง ${toAcc.account_name}${feeAmt > 0 ? ` (ค่าธรรมเนียม ฿${feeAmt.toFixed(2)})` : ''}`,
+                slip_url || null, actorName
+            ]);
+
+            await db.runAsync(`
+                INSERT INTO bank_transactions (
+                    company_id, account_id, transaction_date, transaction_time,
+                    type, amount, fee, balance_after, channel,
+                    ref_doc_type, ref_number, description, slip_url, is_reconciled, created_by
+                ) VALUES (1, ?, ?, ?, 'TRANSFER_IN', ?, 0, ?, 'TRANSFER', 'TRANSFER', ?, ?, ?, 1, ?)
+            `, [
+                toId, tDate, tTime, amt, newToBal,
+                transfer_number, `รับโอนเงินจาก ${fromAcc.account_name}`,
+                slip_url || null, actorName
+            ]);
+
+            return { transfer_number, from_balance: newFromBal, to_balance: newToBal };
+        });
+
+        await recordSystemAudit({
+            req,
+            action: 'BANK_TRANSFER',
+            entityType: 'BANKING',
+            entityRef: result.transfer_number,
+            summary: `โอนเงินภายใน ${result.transfer_number} ยอด ฿${amt.toLocaleString('th-TH', { minimumFractionDigits: 2 })} (บัญชี #${fromId} → #${toId})`,
+            details: { from_account_id: fromId, to_account_id: toId, amount: amt, fee: feeAmt }
+        });
 
         res.status(201).json({
             message: 'โอนเงินระหว่างบัญชีสำเร็จเรียบร้อย',
-            transfer_number,
-            from_balance: newFromBal,
-            to_balance: newToBal
+            ...result
         });
     } catch (err) {
-        console.error('Error handling internal transfer:', err);
-        res.status(500).json({ error: err.message });
+        const status = err.statusCode || 500;
+        if (status >= 500) console.error('Error handling internal transfer:', err);
+        res.status(status).json({ error: err.message });
     }
 });
 

@@ -44,10 +44,10 @@ function verifyPassword(inputPassword, storedPassword) {
         return crypto.timingSafeEqual(derivedBuffer, originalBuffer);
     }
 
-    // Fallback สำหรับรหัสผ่านเก่าที่ยังไม่ได้ไมเกรชัน
-    if (inputPassword === storedPassword) return true;
-    if ((inputPassword === 'account123' && storedPassword === 'acc123') ||
-        (inputPassword === 'acc123' && storedPassword === 'account123')) {
+    // Fallback สำหรับรหัสผ่านเก่าที่ยังไม่ได้ไมเกรชัน (ไม่มี hardcoded backdoor)
+    const a = Buffer.from(String(inputPassword), 'utf8');
+    const b = Buffer.from(String(storedPassword), 'utf8');
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
         return true;
     }
     return false;

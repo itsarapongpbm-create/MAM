@@ -13,8 +13,8 @@
 
     <!-- Stylesheets -->
     <link rel="stylesheet" href="../assets/css/auth.css?v=30">
-    <link rel="stylesheet" href="../assets/css/dashboard.css?v=30">
-    <link rel="stylesheet" href="../assets/css/document-editor.css?v=25">
+    <link rel="stylesheet" href="../assets/css/dashboard.css?v=fa8">
+    <link rel="stylesheet" href="../assets/css/document-editor.css?v=fa8">
     <link rel="stylesheet" href="../assets/css/theme.css?v=31">
 </head>
 <body class="dashboard-body">
@@ -278,6 +278,9 @@
                         </svg>
                         <span>รายงาน Excel</span>
                     </button>
+                    <button type="button" id="btnCombineBillingNote" class="btn-secondary" style="border-color:var(--primary-color, #7D0A0A); color:var(--primary-color, #7D0A0A); font-weight:600;" onclick="if(window.openCombineDocModal) window.openCombineDocModal('BILLING_NOTE', () => window.location.reload())">
+                        <span>+ ใบวางบิลรวม</span>
+                    </button>
                     <a href="billing-note-new.html" class="btn-primary">
                         <span>+ สร้างใบวางบิลใหม่</span>
                     </a>
@@ -351,10 +354,10 @@
     </div>
 
     <!-- Scripts -->
-    <script src="../assets/js/auth-guard.js?v=15"></script>
-    <script src="../assets/js/doc-action-modal.js?v=13"></script>
+    <script src="../assets/js/auth-guard.js?v=fa7"></script>
+    <script src="../assets/js/doc-action-modal.js?v=fa7"></script>
     <script src="../assets/js/billing-notes.js?v=20"></script>
-    <script src="../assets/js/theme-manager.js"></script>
+    <script src="../assets/js/theme-manager.js?v=fa7"></script>
     <script src="/assets/js/global-navbar.js"></script>
 </body>
 </html>

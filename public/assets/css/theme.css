@@ -554,4 +554,243 @@ select.form-control:disabled,
     color: #0f172a !important;
 }
 
+/* ==========================================================================
+   Global Smooth Custom Select Dropdown (.mam-select-*)
+   Replaces native OS <select> menus across the entire site with a smooth,
+   well-proportioned FlowAccount Advance dropdown.
+   ========================================================================== */
+
+.mam-select-native-hidden {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+    pointer-events: none !important;
+    opacity: 0 !important;
+}
+
+.mam-select-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.mam-select-trigger {
+    width: 100%;
+    height: 36px;
+    padding: 0 30px 0 11px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-family: var(--font-family-sans);
+    font-size: 13px;
+    font-weight: 500;
+    color: #1e293b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    text-align: left;
+    outline: none;
+    position: relative;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+    box-sizing: border-box;
+}
+
+.mam-select-trigger:hover:not(:disabled) {
+    border-color: #94a3b8;
+    background-color: #fafbfd;
+}
+
+.mam-select-trigger.is-open,
+.mam-select-trigger:focus-visible {
+    border-color: var(--primary-color, #7D0A0A);
+    box-shadow: 0 0 0 3px var(--primary-focus-ring, rgba(125, 10, 10, 0.14));
+    background-color: #ffffff;
+}
+
+.mam-select-trigger.is-clean {
+    background: transparent;
+    border-color: transparent;
+    height: 30px;
+    padding: 0 24px 0 6px;
+    border-radius: 6px;
+}
+
+.mam-select-trigger.is-clean:hover:not(:disabled) {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+}
+
+.mam-select-trigger.is-clean.is-open {
+    background: #ffffff;
+    border-color: var(--primary-color, #7D0A0A);
+}
+
+.mam-select-trigger:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    background: #f8fafc;
+}
+
+.mam-select-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mam-select-chevron {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #64748b;
+    pointer-events: none;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.15s ease;
+    flex-shrink: 0;
+}
+
+.mam-select-trigger.is-clean .mam-select-chevron {
+    right: 6px;
+}
+
+.mam-select-trigger.is-open .mam-select-chevron {
+    transform: translateY(-50%) rotate(180deg);
+    color: var(--primary-color, #7D0A0A);
+}
+
+/* Floating Portal Menu */
+.mam-select-menu {
+    position: fixed;
+    z-index: 99999;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    box-shadow: 0 14px 32px -6px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.04);
+    padding: 5px;
+    max-height: 290px;
+    overflow-y: auto;
+    box-sizing: border-box;
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+    transform-origin: top center;
+    transition: opacity 0.14s cubic-bezier(0.16, 1, 0.3, 1), transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+    pointer-events: none;
+}
+
+.mam-select-menu.is-dropup {
+    transform-origin: bottom center;
+    transform: translateY(4px) scale(0.985);
+}
+
+.mam-select-menu.is-visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+}
+
+.mam-select-menu::-webkit-scrollbar {
+    width: 6px;
+}
+
+.mam-select-menu::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+}
+
+.mam-select-group-label {
+    padding: 7px 10px 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.02em;
+    user-select: none;
+}
+
+.mam-select-group-label:not(:first-child) {
+    margin-top: 4px;
+    border-top: 1px solid #f1f5f9;
+    padding-top: 8px;
+}
+
+.mam-select-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 11px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 400;
+    color: #1e293b;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+    line-height: 1.35;
+}
+
+.mam-select-option:hover,
+.mam-select-option.is-focused {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+
+.mam-select-option.is-selected {
+    background: var(--primary-light, #fef2f2);
+    color: var(--primary-color, #7D0A0A);
+    font-weight: 600;
+}
+
+.mam-select-option.is-disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.mam-select-check {
+    flex-shrink: 0;
+    color: var(--primary-color, #7D0A0A);
+    opacity: 0;
+}
+
+.mam-select-option.is-selected .mam-select-check {
+    opacity: 1;
+}
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 10mm 12mm;
+    }
+
+    html, body {
+        width: 210mm;
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    .mam-select-menu,
+    .mam-select-chevron,
+    .no-print {
+        display: none !important;
+    }
+    .mam-select-trigger {
+        border: none !important;
+        padding: 0 !important;
+        background: transparent !important;
+    }
+}
+
+
 
